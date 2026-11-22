@@ -53,7 +53,7 @@
                 </a>
             </div>
 
-            <!-- Tab lọc theo 4 trạng thái -->
+            <!-- Tab lọc theo 4 trạng thái: Tất cả / Đã đăng (published) / Chờ duyệt (pending) / Bản nháp (draft) / Bị từ chối (rejected) -->
             <div class="flex space-x-2 border-b border-borderDark pb-2 overflow-x-auto text-xs font-semibold">
                 <button onclick="filterStatus('all')" id="tab-all" class="px-3.5 py-2 rounded-xl bg-substackOrange text-white transition">
                     Tất cả (<span id="count-all">0</span>)
@@ -72,7 +72,7 @@
                 </button>
             </div>
 
-            <!-- Danh sách bài viết -->
+            <!-- Danh sách bài viết dạng bảng / thẻ -->
             <div id="myPostsListContainer" class="space-y-4">
                 <!-- Render qua JS -->
             </div>
@@ -91,17 +91,17 @@
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
         let currentStatusFilter = 'all';
-        let loadedPosts = [];
+        let myPostsList = [];
 
         document.addEventListener('DOMContentLoaded', () => {
             Layout.renderHeader('appHeader');
             Layout.renderSidebar('my-posts', 'appSidebar');
             Layout.renderBottomNav('', 'appBottomNav');
 
-            fetchAndRenderPosts();
+            fetchAndRenderMyPosts();
 
             window.addEventListener('demoStateChanged', () => {
-                fetchAndRenderPosts();
+                fetchAndRenderMyPosts();
             });
         });
 
@@ -117,13 +117,14 @@
                     }
                 }
             });
-            renderPostUI();
+            renderPostCards();
         }
 
-        async function fetchAndRenderPosts() {
+        // ƯU TIÊN LẤY TỪ MYSQL -> FALLBACK SANG MOCKDATA
+        async function fetchAndRenderMyPosts() {
             const container = document.getElementById('myPostsListContainer');
             const currentUser = Layout.getCurrentUser();
-            const authorId = currentUser ? currentUser.id : 2;
+            const authorId = currentUser && currentUser.id ? Number(currentUser.id) : 2;
 
             container.innerHTML = Array(3).fill(0).map(() => `
                 <div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse">
@@ -133,46 +134,47 @@
             `).join('');
 
             try {
-                // 1. GỌI API BACKEND LẤY BÀI TỪ MYSQL
+                // 1. Gọi API lấy bài viết từ MySQL
                 const res = await fetch(`${API_BASE_URL}/posts?author_id=${authorId}`, {
-                    signal: AbortSignal.timeout(4000)
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(3500)
                 });
                 const result = await res.json();
 
-                if (result.success && Array.isArray(result.data)) {
-                    loadedPosts = result.data;
-                    renderPostUI();
+                if (res.ok && result.success && Array.isArray(result.data)) {
+                    myPostsList = result.data;
+                    renderPostCards();
                     return;
                 }
             } catch (err) {
-                console.warn('Backend API posts không khả dụng, sử dụng MockData dự phòng:', err);
+                console.warn('API backend offline hoặc lỗi, fallback MockData:', err);
             }
 
-            // 2. FALLBACK NẾU BACKEND KHÔNG PHẢN HỒI
+            // 2. Fallback sang MockData
             const role = Layout.getDemoRole();
-            loadedPosts = (MockData.posts || []).filter(p => (p.author_id === authorId || role === 'admin') && !p.deleted_at);
-            renderPostUI();
+            myPostsList = (MockData.posts || []).filter(p => (p.author_id == authorId || role === 'admin') && !p.deleted_at);
+            renderPostCards();
         }
 
-        function renderPostUI() {
-            const container = document.getElementById('myPostsListContainer');
+        function renderPostCards() {
             const state = Layout.getDemoState();
+            const container = document.getElementById('myPostsListContainer');
 
             if (state === 'error') {
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
                         <h3 class="text-sm font-bold text-white">Lỗi kết nối dữ liệu bài viết</h3>
-                        <p class="text-xs text-gray-400">Không thể tải danh sách bài viết. Vui lòng thử lại.</p>
-                        <button onclick="fetchAndRenderPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                        <p class="text-xs text-gray-400">Không thể tải danh sách bài viết của bạn. Vui lòng thử lại.</p>
+                        <button onclick="fetchAndRenderMyPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
                     </div>
                 `;
                 return;
             }
 
-            let posts = [...loadedPosts];
+            let posts = [...myPostsList];
 
-            // Cập nhật số đếm badge các tab
+            // Cập nhật số đếm trên tab
             document.getElementById('count-all').textContent = posts.length;
             document.getElementById('count-published').textContent = posts.filter(p => p.status === 'published').length;
             document.getElementById('count-pending').textContent = posts.filter(p => p.status === 'pending').length;
@@ -209,7 +211,7 @@
                     rejected: '<span class="px-2.5 py-1 bg-rose-950/60 border border-rose-500/40 text-rose-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-ban"></i><span>BỊ TỪ CHỐI</span></span>'
                 };
 
-                const contentSnippet = (post.content || '').replace(/<[^>]*>?/gm, '');
+                const snippet = (post.content || '').replace(/<[^>]*>?/gm, '');
 
                 return `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 hover:border-gray-600 transition" id="post-row-${post.id}">
@@ -221,7 +223,7 @@
 
                             <div class="flex items-center space-x-2 text-xs">
                                 ${post.status === 'published' ? `
-                                    <a href="post-detail.html?slug=${post.slug}" target="_blank" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark" title="Xem trên web">
+                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" target="_blank" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark" title="Xem trên web">
                                         <i class="fa-regular fa-eye mr-1"></i> Xem bài
                                     </a>
                                 ` : ''}
@@ -236,15 +238,17 @@
                             </div>
                         </div>
 
+                        <!-- Tiêu đề & nội dung trích -->
                         <div>
                             <h2 class="text-base sm:text-lg font-bold text-white hover:text-substackOrange transition">
                                 <a href="post-editor.html?id=${post.id}">${Layout.escapeHtml(post.title)}</a>
                             </h2>
                             <p class="text-xs text-gray-400 line-clamp-2 mt-1 leading-relaxed">
-                                ${Layout.escapeHtml(contentSnippet)}
+                                ${Layout.escapeHtml(snippet)}
                             </p>
                         </div>
 
+                        <!-- Banner hiển thị LÝ DO BỊ TỪ CHỐI (nếu có) + Nút Sửa và gửi lại -->
                         ${post.status === 'rejected' ? `
                             <div class="p-3.5 bg-rose-950/40 border border-rose-500/40 rounded-xl space-y-2 text-xs">
                                 <div class="flex items-center space-x-2 font-bold text-rose-300">
@@ -278,9 +282,9 @@
                 message: 'Bạn có chắc chắn muốn xóa bài viết này không? Hành động này sẽ loại bỏ bài viết khỏi hệ thống.',
                 confirmText: 'Xác nhận xóa',
                 onConfirm: () => {
-                    loadedPosts = loadedPosts.filter(p => p.id.toString() !== postId.toString());
+                    myPostsList = myPostsList.filter(p => p.id.toString() !== postId.toString());
                     Layout.showToast('Đã xóa bài viết thành công!', 'success');
-                    renderPostUI();
+                    renderPostCards();
                 }
             });
         }

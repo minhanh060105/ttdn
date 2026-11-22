@@ -45,7 +45,7 @@
                         <i class="fa-solid fa-list-check text-rose-500"></i>
                         <span>Hàng đợi kiểm duyệt bài viết</span>
                     </h1>
-                    <p class="text-xs text-gray-400 mt-1">Đánh giá cấu trúc nội dung, hình ảnh và định dạng HTML từ cơ sở dữ liệu MySQL trước khi phê duyệt xuất bản.</p>
+                    <p class="text-xs text-gray-400 mt-1">Đánh giá cấu trúc nội dung, hình ảnh và định dạng HTML từ cơ sở dữ liệu MySQL trước khi phê duyệt xuất bản ra cộng đồng.</p>
                 </div>
 
                 <div class="flex items-center space-x-2">
@@ -74,9 +74,10 @@
         </main>
     </div>
 
-    <!-- MODAL XEM CHI TIẾT TOÀN MÀN HÌNH -->
+    <!-- MODAL XEM CHI TIẾT TOÀN MÀN HÌNH (Full Article Preview Modal) -->
     <div id="fullPreviewModal" class="fixed inset-0 bg-black/85 z-50 hidden flex items-center justify-center p-3 sm:p-6 backdrop-blur-md">
         <div class="bg-sidebarBg border border-borderDark rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- Modal Header -->
             <div class="flex items-center justify-between p-4 sm:p-5 border-b border-borderDark">
                 <div class="flex items-center space-x-2 text-substackOrange text-sm font-bold">
                     <i class="fa-regular fa-eye"></i>
@@ -87,8 +88,10 @@
                 </button>
             </div>
 
+            <!-- Modal Content (Render HTML trực tiếp) -->
             <div id="fullPreviewBody" class="p-6 sm:p-8 overflow-y-auto space-y-6"></div>
 
+            <!-- Modal Footer -->
             <div class="p-4 border-t border-borderDark flex items-center justify-end space-x-3 bg-darkBg/50">
                 <button onclick="closeFullPreviewModal()" class="px-4 py-2 bg-cardBg hover:bg-borderDark text-gray-300 text-xs font-semibold rounded-xl border border-borderDark transition">Đóng</button>
                 <button id="modalApproveBtn" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow transition">Phê duyệt ngay</button>
@@ -96,7 +99,7 @@
         </div>
     </div>
 
-    <!-- MODAL TỪ CHỐI BÀI VIẾT -->
+    <!-- MODAL TỪ CHỐI BÀI VIẾT (Bắt buộc nhập lý do) -->
     <div id="rejectModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md p-6 relative shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
@@ -134,7 +137,7 @@
         let reviewingPostId = null;
         let currentPage = 1;
         const POSTS_PER_PAGE = 3;
-        let pendingPostsData = [];
+        let pendingQueueList = [];
 
         document.addEventListener('DOMContentLoaded', () => {
             Layout.renderHeader('appHeader');
@@ -147,6 +150,7 @@
             });
         });
 
+        // ƯU TIÊN LẤY BÀI PENDING TỪ MYSQL
         async function fetchAndRenderQueue() {
             const container = document.getElementById('reviewQueueList');
             const paginationBar = document.getElementById('paginationBar');
@@ -160,23 +164,24 @@
             `).join('');
 
             try {
-                // 1. GỌI API BACKEND LẤY TOÀN BỘ BÀI VIẾT ĐANG PENDING TỪ MYSQL
+                // 1. Gọi API lấy bài pending từ MySQL
                 const res = await fetch(`${API_BASE_URL}/posts?status=pending`, {
-                    signal: AbortSignal.timeout(4000)
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(3500)
                 });
                 const result = await res.json();
 
-                if (result.success && Array.isArray(result.data)) {
-                    pendingPostsData = result.data;
+                if (res.ok && result.success && Array.isArray(result.data)) {
+                    pendingQueueList = result.data;
                     renderQueueUI();
                     return;
                 }
             } catch (err) {
-                console.warn('Backend API posts pending offline, dùng fallback MockData:', err);
+                console.warn('API /api/posts?status=pending lỗi, fallback MockData:', err);
             }
 
-            // 2. FALLBACK SANG MOCKDATA
-            pendingPostsData = (MockData.posts || []).filter(p => p.status === 'pending' && !p.deleted_at);
+            // 2. Fallback sang MockData
+            pendingQueueList = (MockData.posts || []).filter(p => p.status === 'pending' && !p.deleted_at);
             renderQueueUI();
         }
 
@@ -198,7 +203,7 @@
                 return;
             }
 
-            let pendingPosts = state === 'empty' ? [] : [...pendingPostsData];
+            let pendingPosts = state === 'empty' ? [] : [...pendingQueueList];
             badge.textContent = `Đang chờ duyệt: ${pendingPosts.length} bài`;
 
             if (pendingPosts.length === 0) {
@@ -232,18 +237,19 @@
             }
 
             container.innerHTML = paginatedPosts.map(post => {
-                const author = (MockData.users || []).find(u => u.id == post.author_id) || {
-                    display_name: 'Blogger HA',
-                    handle: 'hoanganh',
-                    avatar_url: 'https://i.pravatar.cc/150?u=hoanganh'
+                const author = post.author || (MockData.users || []).find(u => u.id == post.author_id) || {
+                    display_name: 'Blogger',
+                    handle: 'author',
+                    avatar_url: 'https://i.pravatar.cc/150'
                 };
                 const langName = post.languages ? post.languages.name : 'Tiếng Việt';
 
                 return `
                     <article class="bg-sidebarBg border border-borderDark rounded-2xl p-5 sm:p-6 shadow-sm space-y-5" id="pending-post-${post.id}">
+                        <!-- Header bài viết: Tác giả + Thao tác -->
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-borderDark pb-4">
                             <div class="flex items-center space-x-3">
-                                <img src="${author.avatar_url}" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-borderDark">
+                                <img src="${author.avatar_url || 'https://i.pravatar.cc/150'}" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-borderDark">
                                 <div>
                                     <div class="flex items-center space-x-2">
                                         <span class="font-bold text-sm text-white">${Layout.escapeHtml(author.display_name)}</span>
@@ -257,6 +263,7 @@
                                 </div>
                             </div>
 
+                            <!-- Nhóm nút hành động -->
                             <div class="flex items-center space-x-2">
                                 <button onclick="openFullPreviewModal('${post.id}')" class="px-3.5 py-2 bg-cardBg hover:bg-borderDark text-gray-200 border border-borderDark rounded-xl text-xs font-semibold transition flex items-center space-x-1.5" title="Mở bản xem trước đầy đủ">
                                     <i class="fa-regular fa-window-maximize"></i>
@@ -273,6 +280,7 @@
                             </div>
                         </div>
 
+                        <!-- KHU VỰC PREVIEW: Hiển thị chuẩn xác như người đọc thấy -->
                         <div class="space-y-4 bg-darkBg/60 p-4 sm:p-6 rounded-2xl border border-borderDark">
                             <h2 class="text-xl sm:text-2xl font-extrabold text-white leading-snug">
                                 ${Layout.escapeHtml(post.title)}
@@ -300,10 +308,10 @@
         }
 
         function openFullPreviewModal(postId) {
-            const post = pendingPostsData.find(p => p.id.toString() === postId.toString());
+            const post = pendingQueueList.find(p => p.id.toString() === postId.toString());
             if (!post) return;
 
-            const author = (MockData.users || []).find(u => u.id == post.author_id) || { display_name: 'Blogger HA', handle: 'hoanganh' };
+            const author = post.author || (MockData.users || []).find(u => u.id == post.author_id) || { display_name: 'Tác giả', handle: 'author' };
             const container = document.getElementById('fullPreviewBody');
 
             container.innerHTML = `
@@ -339,6 +347,7 @@
             document.getElementById('fullPreviewModal').classList.add('hidden');
         }
 
+        // DUYỆT BÀI VÀ CẬP NHẬT THẲNG VÀO MYSQL
         async function approvePost(postId) {
             const currentUser = Layout.getCurrentUser();
             const reviewerId = currentUser ? currentUser.id : 1;
@@ -353,17 +362,16 @@
 
                 if (result.success) {
                     Layout.showToast('Đã phê duyệt và xuất bản bài viết lên MySQL!', 'success');
-                    pendingPostsData = pendingPostsData.filter(p => p.id.toString() !== postId.toString());
+                    pendingQueueList = pendingQueueList.filter(p => p.id.toString() !== postId.toString());
                     renderQueueUI();
                     return;
                 }
             } catch (err) {
-                console.warn('Lỗi gọi API review, thực hiện trên frontend:', err);
+                console.warn('Lỗi gọi API review:', err);
             }
 
-            // Fallback trên bộ nhớ local
-            pendingPostsData = pendingPostsData.filter(p => p.id.toString() !== postId.toString());
-            Layout.showToast('Đã duyệt và xuất bản bài viết thành công!', 'success');
+            pendingQueueList = pendingQueueList.filter(p => p.id.toString() !== postId.toString());
+            Layout.showToast('Đã duyệt bài viết thành công!', 'success');
             renderQueueUI();
         }
 
@@ -379,6 +387,7 @@
             reviewingPostId = null;
         }
 
+        // TỪ CHỐI BÀI VÀ LƯU LÝ DO VÀO MYSQL
         async function confirmRejectPost() {
             const reason = document.getElementById('rejectReasonInput').value.trim();
             if (!reason) {
@@ -400,16 +409,16 @@
                 if (result.success) {
                     closeRejectModal();
                     Layout.showToast('Đã từ chối bài viết kèm lý do gửi cho tác giả.', 'info');
-                    pendingPostsData = pendingPostsData.filter(p => p.id.toString() !== reviewingPostId.toString());
+                    pendingQueueList = pendingQueueList.filter(p => p.id.toString() !== reviewingPostId.toString());
                     renderQueueUI();
                     return;
                 }
             } catch (err) {
-                console.warn('Lỗi khi từ chối bài qua API:', err);
+                console.warn('Lỗi từ chối bài qua API:', err);
             }
 
             closeRejectModal();
-            pendingPostsData = pendingPostsData.filter(p => p.id.toString() !== reviewingPostId.toString());
+            pendingQueueList = pendingQueueList.filter(p => p.id.toString() !== reviewingPostId.toString());
             Layout.showToast('Đã từ chối bài viết kèm lý do.', 'info');
             renderQueueUI();
         }

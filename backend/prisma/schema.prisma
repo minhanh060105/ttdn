@@ -210,7 +210,7 @@ model users {
   handle                              String          @unique(map: "handle") @db.VarChar(60)
   display_name                        String          @db.VarChar(120)
   bio                                 String?         @db.Text
-  avatar_url                          String?         @db.VarChar(500)
+  avatar_url                          String?         @db.Text
   role_id                             Int             @default(1)
   is_active                           Boolean         @default(true)
   ban_reason                          String?         @db.VarChar(500)
