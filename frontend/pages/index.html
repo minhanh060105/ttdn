@@ -49,7 +49,7 @@
                         <a href="register.html" class="bg-substackOrange hover:bg-substackOrangeHover text-white font-medium px-5 py-2 rounded-full transition shadow text-sm">
                             Bắt đầu viết trên Substack
                         </a>
-                        <button onclick="Layout.openAuthModal()" class="bg-cardBg/80 hover:bg-cardBg text-white font-medium px-5 py-2 rounded-full transition border border-borderDark text-sm">
+                        <button type="button" onclick="Layout.openAuthModal()" class="bg-cardBg/80 hover:bg-cardBg text-white font-medium px-5 py-2 rounded-full transition border border-borderDark text-sm">
                             Đăng nhập
                         </button>
                     </div>
@@ -75,10 +75,9 @@
                     <a href="search.html" class="text-xs text-substackOrange hover:underline">Tất cả danh mục</a>
                 </div>
                 <div id="tagFilterBar" class="flex space-x-2 overflow-x-auto pb-2 scrollbar-none text-xs">
-                    <button onclick="filterByCategory('all')" data-cat-id="all" class="px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white font-medium whitespace-nowrap transition">
+                    <button type="button" onclick="filterByCategory('all')" data-cat-id="all" class="px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white font-medium whitespace-nowrap transition">
                         Đề xuất cho bạn
                     </button>
-                    <!-- Danh mục nạp động từ DB / Mock qua JS -->
                 </div>
             </div>
 
@@ -89,12 +88,12 @@
 
             <!-- Phân trang -->
             <div id="paginationBar" class="pt-6 border-t border-borderDark flex items-center justify-between text-xs text-gray-400 hidden">
-                <button id="prevPageBtn" onclick="changePage(-1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1">
+                <button type="button" id="prevPageBtn" onclick="changePage(-1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1">
                     <i class="fa-solid fa-arrow-left"></i>
                     <span>Trang trước</span>
                 </button>
                 <span id="pageInfoText" class="font-medium">Trang 1 / 1</span>
-                <button id="nextPageBtn" onclick="changePage(1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1">
+                <button type="button" id="nextPageBtn" onclick="changePage(1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1">
                     <span>Trang sau</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
@@ -137,41 +136,141 @@
 
     </div>
 
+    <!-- Modal Báo cáo vi phạm (Bài viết / Bình luận) -->
+    <div id="feedReportModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center z-50 p-4">
+        <div class="bg-sidebarBg border border-borderDark rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-borderDark pb-3">
+                <h3 id="feedReportModalTitle" class="text-sm font-bold text-white flex items-center space-x-2">
+                    <i class="fa-regular fa-flag text-rose-400"></i>
+                    <span>Báo cáo vi phạm</span>
+                </h3>
+                <button type="button" onclick="closeFeedReportModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="submitFeedReport(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-gray-400 mb-1">Lý do báo cáo *</label>
+                    <select id="feedReportReasonPreset" onchange="syncFeedReportReason()" class="w-full bg-darkBg border border-borderDark rounded-xl px-3 py-2 text-white mb-2">
+                        <option value="Nội dung spam hoặc quảng cáo trái phép">Spam / quảng cáo</option>
+                        <option value="Thông tin sai lệch hoặc gây hiểu lầm">Thông tin sai lệch</option>
+                        <option value="Ngôn từ thù ghét, quấy rối hoặc kích động">Quấy rối / thù ghét</option>
+                        <option value="Vi phạm bản quyền">Vi phạm bản quyền</option>
+                        <option value="">Lý do khác...</option>
+                    </select>
+                    <textarea id="feedReportReasonText" rows="3" required placeholder="Mô tả chi tiết vi phạm..." class="w-full bg-darkBg border border-borderDark rounded-xl p-3 text-white focus:outline-none focus:border-substackOrange"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closeFeedReportModal()" class="px-4 py-2 rounded-xl bg-cardBg border border-borderDark text-gray-300">Hủy</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold">Gửi báo cáo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Bottom Nav Mobile -->
     <nav id="appBottomNav"></nav>
 
-    <!-- Script & Mock Data -->
-    <script src="../assets/js/mock-data.js"></script>
+    <!-- Scripts -->
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
+    <script src="../assets/js/interactions-api.js"></script>
+    <script src="../assets/js/follows-api.js"></script>
 
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
+        const POSTS_API_BASE = 'http://localhost:3000/posts';
+        const SAVED_POSTS_KEY = 'saved_post_ids';
         let currentSelectedCategory = 'all';
         let currentPage = 1;
         const POSTS_PER_PAGE = 5;
         let allFeedPosts = [];
-        let isUsingDatabaseFeed = false;
+        let feedErrorMessage = '';
+        let reportTarget = { type: 'post', postId: null, commentId: null };
+        const followStatusMap = new Map();
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                await window.Layout.syncSession({ rerender: false });
+            }
             Layout.renderHeader('appHeader');
             Layout.renderSidebar('home', 'appSidebar');
             Layout.renderBottomNav('home', 'appBottomNav');
 
             initRoleUI();
             renderCategoryFilterChips();
-            fetchHomeFeed();
-            renderPopularPosts();
-            renderRecommendedAuthors();
+            await fetchHomeFeed();
+
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('[data-menu-wrap]')) {
+                    closeAllActionMenus();
+                }
+            });
 
             window.addEventListener('languageChanged', () => {
                 fetchHomeFeed();
             });
 
             window.addEventListener('demoStateChanged', () => {
+                followStatusMap.clear();
+                initRoleUI();
                 fetchHomeFeed();
             });
         });
+
+        function closeAllActionMenus() {
+            document.querySelectorAll('[data-action-menu]').forEach(el => el.classList.add('hidden'));
+        }
+
+        function toggleActionMenu(menuId, btn) {
+            const target = document.getElementById(menuId);
+            if (!target) return;
+            const willOpen = target.classList.contains('hidden');
+            closeAllActionMenus();
+            if (willOpen) target.classList.remove('hidden');
+            btn?.blur();
+        }
+
+        function getSavedPostIds() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(SAVED_POSTS_KEY) || '[]');
+                return new Set(Array.isArray(raw) ? raw.map(String) : []);
+            } catch (_) {
+                return new Set();
+            }
+        }
+
+        function toggleSavePostNote(postId) {
+            Layout.requireAuth(() => {
+                const key = String(postId);
+                const saved = getSavedPostIds();
+                let isSaved = false;
+                if (saved.has(key)) {
+                    saved.delete(key);
+                    isSaved = false;
+                } else {
+                    saved.add(key);
+                    isSaved = true;
+                }
+                localStorage.setItem(SAVED_POSTS_KEY, JSON.stringify(Array.from(saved)));
+                closeAllActionMenus();
+                renderFeedUI();
+                Layout.showToast(isSaved ? 'Đã lưu bài viết vào ghi chú cá nhân.' : 'Đã bỏ lưu bài viết.', isSaved ? 'success' : 'info');
+            });
+        }
+
+        function copyPostLink(slug) {
+            const url = `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}post-detail.html?slug=${encodeURIComponent(slug || '')}`;
+            navigator.clipboard?.writeText(url).catch(() => {});
+            closeAllActionMenus();
+            Layout.showToast('Đã sao chép liên kết bài viết.', 'info');
+        }
+
+        function copyCommentText(text) {
+            navigator.clipboard?.writeText(text || '').catch(() => {});
+            closeAllActionMenus();
+            Layout.showToast('Đã sao chép nội dung bình luận.', 'info');
+        }
 
         function initRoleUI() {
             const role = Layout.getDemoRole();
@@ -200,28 +299,24 @@
             if (!container) return;
 
             let categories = [];
-            // Ưu tiên danh mục từ database
             try {
-                const res = await fetch(`${API_BASE_URL}/categories`);
+                const res = await fetch(`${API_BASE_URL}/categories`, { signal: AbortSignal.timeout(2500) });
                 const result = await res.json();
                 if (res.ok && result.success && Array.isArray(result.data)) {
                     categories = result.data;
                 }
-            } catch (e) {
-                // Fallback MockData
-                categories = MockData.categories || [];
+            } catch (_) {
+                categories = [];
             }
 
-            if (categories.length === 0) categories = MockData.categories || [];
-
             const chipsHTML = categories.map(cat => `
-                <button onclick="filterByCategory('${cat.id}')" data-cat-id="${cat.id}" class="px-3.5 py-1.5 rounded-full border border-borderDark bg-cardBg hover:border-substackOrange text-gray-300 font-medium whitespace-nowrap transition">
+                <button type="button" onclick="filterByCategory('${cat.id}')" data-cat-id="${cat.id}" class="px-3.5 py-1.5 rounded-full border border-borderDark bg-cardBg hover:border-substackOrange text-gray-300 font-medium whitespace-nowrap transition">
                     ${Layout.escapeHtml(cat.name)}
                 </button>
             `).join('');
 
             container.innerHTML = `
-                <button onclick="filterByCategory('all')" data-cat-id="all" class="px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white font-medium whitespace-nowrap transition">
+                <button type="button" onclick="filterByCategory('all')" data-cat-id="all" class="px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white font-medium whitespace-nowrap transition">
                     Đề xuất cho bạn
                 </button>
                 ${chipsHTML}
@@ -243,9 +338,6 @@
             fetchHomeFeed();
         }
 
-        // ========================================================
-        // ƯU TIÊN LẤY DỮ LIỆU TỪ MYSQL TRƯỚC -> MOCKDATA DỰ PHÒNG
-        // ========================================================
         async function fetchHomeFeed() {
             const state = Layout.getDemoState();
             const container = document.getElementById('postListContainer');
@@ -275,52 +367,75 @@
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-4">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
                         <h3 class="text-base font-bold text-white">Đã xảy ra lỗi khi tải danh sách bài viết</h3>
-                        <button onclick="fetchHomeFeed()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                        <button type="button" onclick="fetchHomeFeed()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
                     </div>
                 `;
                 return;
             }
 
+            feedErrorMessage = '';
             let loadedPosts = [];
-            isUsingDatabaseFeed = false;
 
-            // 1. Thử gọi API Backend MySQL lấy bài viết đề xuất
             try {
-                let url = `${API_BASE_URL}/posts?feed=recommended`;
-                if (currentSelectedCategory !== 'all') {
-                    url += `&category_id=${currentSelectedCategory}`;
-                }
-                const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
-                const result = await res.json();
+                const res = await fetch(`${POSTS_API_BASE}`, {
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(4000)
+                });
+                const result = await res.json().catch(() => ({}));
 
-                if (res.ok && result.success && Array.isArray(result.data) && result.data.length > 0) {
-                    loadedPosts = result.data;
-                    isUsingDatabaseFeed = true;
+                if (!res.ok || result.success === false || !Array.isArray(result.data)) {
+                    throw new Error(result.message || `HTTP ${res.status}`);
+                }
+
+                loadedPosts = result.data;
+                if (currentSelectedCategory !== 'all') {
+                    loadedPosts = loadedPosts.filter(p => String(p.category_id) === String(currentSelectedCategory));
                 }
             } catch (err) {
-                console.warn('Backend API offline, chuyển sang MockData dự phòng:', err);
-            }
-
-            // 2. Nhánh dự phòng: Lấy từ MockData nếu MySQL chưa có bài hoặc API offline
-            if (!isUsingDatabaseFeed || loadedPosts.length === 0) {
-                let mockList = (MockData.posts || []).filter(p => p.status === 'published' && !p.deleted_at);
-                if (currentSelectedCategory !== 'all') {
-                    mockList = mockList.filter(p => p.category_id == currentSelectedCategory);
-                }
-                // Cơ chế đề xuất ngẫu nhiên
-                loadedPosts = mockList.sort(() => Math.random() - 0.5);
-                isUsingDatabaseFeed = false;
+                feedErrorMessage = err?.message || 'Không thể kết nối tới máy chủ bài viết.';
+                loadedPosts = [];
             }
 
             if (state === 'empty') loadedPosts = [];
 
             allFeedPosts = loadedPosts;
             renderFeedUI();
+            renderPopularPosts();
+            renderRecommendedAuthors();
+        }
+
+        function renderFollowButtonHtml(authorId, extraClass = '') {
+            const currentUser = Layout.getCurrentUser();
+            if (currentUser && String(currentUser.id) === String(authorId)) {
+                return '';
+            }
+            const isFollowing = !!followStatusMap.get(String(authorId));
+            const cls = isFollowing
+                ? `followed bg-substackOrange text-white border border-substackOrange ${extraClass}`
+                : `bg-cardBg hover:bg-borderDark border border-borderDark text-substackOrange ${extraClass}`;
+            return `
+                <button type="button" data-follow-author="${Layout.escapeHtml(String(authorId))}" onclick="toggleFollowAuthor('${authorId}', this)" class="text-xs font-semibold px-3 py-1 rounded-full transition ${cls}">
+                    ${isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
+                </button>
+            `;
         }
 
         function renderFeedUI() {
             const container = document.getElementById('postListContainer');
             const paginationBar = document.getElementById('paginationBar');
+
+            if (feedErrorMessage) {
+                paginationBar.classList.add('hidden');
+                container.innerHTML = `
+                    <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
+                        <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
+                        <h3 class="text-base font-bold text-white">Không thể tải danh sách bài viết</h3>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(feedErrorMessage)}</p>
+                        <button type="button" onclick="fetchHomeFeed()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                    </div>
+                `;
+                return;
+            }
 
             if (allFeedPosts.length === 0) {
                 paginationBar.classList.add('hidden');
@@ -331,7 +446,7 @@
                         </div>
                         <h3 class="text-base font-bold text-white">Chưa có bài viết nào ở chủ đề này</h3>
                         <p class="text-xs text-gray-400 max-w-sm mx-auto">Hãy chọn đề xuất khác hoặc quay lại xem tất cả nội dung.</p>
-                        <button onclick="filterByCategory('all')" class="mt-2 bg-substackOrange text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow">
+                        <button type="button" onclick="filterByCategory('all')" class="mt-2 bg-substackOrange text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow">
                             Khám phá tất cả
                         </button>
                     </div>
@@ -345,29 +460,29 @@
 
             const startIndex = (currentPage - 1) * POSTS_PER_PAGE;
             const paginatedPosts = allFeedPosts.slice(startIndex, startIndex + POSTS_PER_PAGE);
+            const savedIds = getSavedPostIds();
 
             container.innerHTML = paginatedPosts.map(post => {
-                const author = post.author || (MockData.users || []).find(u => u.id == post.author_id) || {
-                    display_name: 'Tác giả',
+                const author = post.author || {
+                    display_name: `Tác giả #${post.author_id || ''}`,
                     handle: 'author',
                     avatar_url: 'https://i.pravatar.cc/150'
                 };
 
-                const snippet = (post.content || '').replace(/<[^>]*>?/gm, '');
-                const commentsCount = post.comments_count !== undefined 
-                    ? post.comments_count 
-                    : (MockData.comments || []).filter(c => c.post_id == post.id && !c.deleted_at).length;
-                const likesCount = post.like_count !== undefined 
-                    ? post.like_count 
-                    : (MockData.reactions || []).filter(r => r.target_type === 'post' && r.post_id == post.id).length;
+                const rawContent = post.content ?? post.content_html ?? '';
+                const snippet = String(rawContent).replace(/<[^>]*>?/gm, '');
+                const coverUrl = post.thumbnail_url ?? post.cover_image ?? '';
+                const commentsCount = post.comments_count ?? 0;
+                const likesCount = post.like_count ?? 0;
+                const isSaved = savedIds.has(String(post.id));
+                const menuId = `post-menu-${post.id}`;
 
                 return `
                     <article class="bg-sidebarBg border border-borderDark hover:border-gray-600 rounded-2xl p-5 transition shadow-sm space-y-4" id="feed-post-${post.id}">
-                        <!-- Header bài viết -->
                         <div class="flex items-center justify-between">
                             <div class="flex items-center space-x-3">
                                 <a href="profile.html?handle=${encodeURIComponent(author.handle)}">
-                                    <img src="${author.avatar_url || 'https://i.pravatar.cc/150'}" alt="${Layout.escapeHtml(author.display_name)}" class="w-10 h-10 rounded-full object-cover border border-borderDark">
+                                    <img src="${Layout.escapeHtml(author.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(author.display_name)}" class="w-10 h-10 rounded-full object-cover border border-borderDark">
                                 </a>
                                 <div>
                                     <div class="flex items-center space-x-1.5">
@@ -382,39 +497,53 @@
                             </div>
 
                             <div class="flex items-center space-x-2">
-                                ${isUsingDatabaseFeed ? '<span class="text-[9px] font-bold text-emerald-400 border border-emerald-500/30 bg-emerald-950/40 px-2 py-0.5 rounded-full">DB</span>' : ''}
-                                <button onclick="toggleFollowAuthor(${post.author_id}, this)" class="bg-cardBg hover:bg-borderDark border border-borderDark text-substackOrange text-xs font-semibold px-3 py-1 rounded-full transition">
-                                    Theo dõi
-                                </button>
+                                ${renderFollowButtonHtml(post.author_id)}
+                                <div class="relative" data-menu-wrap>
+                                    <button type="button" onclick="toggleActionMenu('${menuId}', this)" class="text-gray-400 hover:text-white px-2 py-1.5 rounded-lg hover:bg-cardBg transition" title="Tùy chọn">
+                                        <i class="fa-solid fa-ellipsis"></i>
+                                    </button>
+                                    <div id="${menuId}" data-action-menu class="hidden absolute right-0 mt-1 w-48 bg-cardBg border border-borderDark rounded-xl shadow-xl py-1.5 z-30 text-xs">
+                                        <button type="button" onclick="toggleSavePostNote(${Number(post.id)})" class="w-full px-3.5 py-2 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
+                                            <i class="${isSaved ? 'fa-solid fa-bookmark text-substackOrange' : 'fa-regular fa-bookmark text-gray-400'}"></i>
+                                            <span>${isSaved ? 'Bỏ lưu ghi chú' : 'Lưu ghi chú'}</span>
+                                        </button>
+                                        <button type="button" onclick="copyPostLink('${Layout.escapeHtml(post.slug || '')}')" class="w-full px-3.5 py-2 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
+                                            <i class="fa-solid fa-link text-gray-400"></i>
+                                            <span>Sao chép liên kết</span>
+                                        </button>
+                                        <div class="border-t border-borderDark my-1"></div>
+                                        <button type="button" onclick="openFeedReportModal('post', ${Number(post.id)}, null)" class="w-full px-3.5 py-2 text-left text-rose-400 hover:bg-borderDark flex items-center space-x-2">
+                                            <i class="fa-regular fa-flag"></i>
+                                            <span>Báo cáo bài viết</span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Tiêu đề & Nội dung trích dẫn -->
                         <div class="space-y-2 cursor-pointer" onclick="window.location.href='post-detail.html?slug=${encodeURIComponent(post.slug)}'">
                             <h2 class="text-base sm:text-lg font-bold text-white hover:text-substackOrange transition leading-snug line-clamp-2">
-                                ${Layout.escapeHtml(post.title)}
+                                ${Layout.escapeHtml(post.title || post.slug || '')}
                             </h2>
                             <p class="text-xs sm:text-sm text-gray-300 line-clamp-3 leading-relaxed">
                                 ${Layout.escapeHtml(snippet)}
                             </p>
                         </div>
 
-                        <!-- Ảnh Thumbnail nếu có -->
-                        ${post.thumbnail_url ? `
+                        ${coverUrl ? `
                             <div class="rounded-xl overflow-hidden aspect-video max-h-72 cursor-pointer border border-borderDark" onclick="window.location.href='post-detail.html?slug=${encodeURIComponent(post.slug)}'">
-                                <img src="${post.thumbnail_url}" alt="${Layout.escapeHtml(post.title)}" class="w-full h-full object-cover hover:scale-[1.01] transition duration-300">
+                                <img src="${Layout.escapeHtml(coverUrl)}" alt="${Layout.escapeHtml(post.title || '')}" class="w-full h-full object-cover hover:scale-[1.01] transition duration-300">
                             </div>
                         ` : ''}
 
-                        <!-- Thanh tương tác: Reaction & Mở comment -->
                         <div class="pt-3 border-t border-borderDark flex items-center justify-between text-xs text-gray-400">
                             <div class="flex items-center space-x-3">
-                                <button onclick="handleFeedReaction('${post.id}', 'like', this)" class="flex items-center space-x-1.5 hover:text-substackOrange transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
+                                <button type="button" onclick="handleFeedReaction('${post.id}', 'like', this)" class="flex items-center space-x-1.5 hover:text-substackOrange transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
                                     <i class="fa-regular fa-thumbs-up"></i>
                                     <span>Thích</span>
                                     <span class="reaction-count font-bold ml-0.5">${likesCount}</span>
                                 </button>
-                                <button onclick="toggleInlineCommentBox('${post.id}')" class="flex items-center space-x-1.5 hover:text-white transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
+                                <button type="button" onclick="toggleInlineCommentBox('${post.id}')" class="flex items-center space-x-1.5 hover:text-white transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
                                     <i class="fa-regular fa-comment"></i>
                                     <span>Bình luận</span>
                                     <span id="comment-badge-${post.id}" class="font-bold ml-0.5">${commentsCount}</span>
@@ -426,29 +555,23 @@
                             </a>
                         </div>
 
-                        <!-- KHU VỰC THẢ BÌNH LUẬN TRỰC TIẾP DƯỚI BÀI VIẾT -->
                         <div id="inline-comment-section-${post.id}" class="hidden pt-3 border-t border-borderDark space-y-3 bg-darkBg/60 p-3.5 rounded-xl border">
                             <div class="flex items-center space-x-2">
                                 <input type="text" id="inline-comment-input-${post.id}" placeholder="Chia sẻ suy nghĩ của bạn về bài viết..." class="flex-1 bg-sidebarBg border border-borderDark rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-substackOrange">
-                                <button onclick="submitInlineComment('${post.id}')" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow">
+                                <button type="button" onclick="submitInlineComment('${post.id}')" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow">
                                     Gửi
                                 </button>
                             </div>
-                            <!-- Danh sách bình luận nhanh xuất hiện tại đây -->
-                            <div id="inline-comment-list-${post.id}" class="space-y-2 max-h-48 overflow-y-auto text-xs">
-                                ${(post.comments || []).slice(0, 3).map(c => `
-                                    <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start space-x-2">
-                                        <div class="flex-1">
-                                            <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(c.user?.display_name || 'Độc giả')}:</span>
-                                            <span class="text-gray-300 ml-1">${Layout.escapeHtml(c.content)}</span>
-                                        </div>
-                                    </div>
-                                `).join('')}
-                            </div>
+                            <div id="inline-comment-list-${post.id}" class="space-y-2 max-h-48 overflow-y-auto text-xs"></div>
                         </div>
                     </article>
                 `;
             }).join('');
+
+            paginatedPosts.forEach(post => {
+                loadPostInteractions(post.id);
+                syncFollowButton(post.author_id);
+            });
 
             if (totalPages > 1) {
                 paginationBar.classList.remove('hidden');
@@ -460,6 +583,93 @@
             }
         }
 
+        async function syncFollowButton(authorId) {
+            if (!authorId || !window.FollowsApi) return;
+            const key = String(authorId);
+            if (followStatusMap.has(key)) {
+                applyFollowButtonsUI(key, followStatusMap.get(key));
+                return;
+            }
+            try {
+                const stats = await window.FollowsApi.getStats(key);
+                const isFollowing = !!stats?.is_following;
+                followStatusMap.set(key, isFollowing);
+                applyFollowButtonsUI(key, isFollowing);
+            } catch (_) {}
+        }
+
+        function applyFollowButtonsUI(authorId, isFollowing) {
+            const key = String(authorId);
+            document.querySelectorAll(`[data-follow-author="${CSS.escape(key)}"]`).forEach(btn => {
+                btn.classList.toggle('followed', isFollowing);
+                btn.classList.toggle('bg-substackOrange', isFollowing);
+                btn.classList.toggle('text-white', isFollowing);
+                btn.classList.toggle('border-substackOrange', isFollowing);
+                btn.classList.toggle('bg-cardBg', !isFollowing);
+                btn.classList.toggle('text-substackOrange', !isFollowing);
+                btn.classList.toggle('border-borderDark', !isFollowing);
+                btn.textContent = isFollowing ? 'Đang theo dõi' : 'Theo dõi';
+            });
+        }
+
+        async function loadPostInteractions(postId) {
+            if (!window.InteractionsApi) return;
+            try {
+                const [rx, cm] = await Promise.all([
+                    window.InteractionsApi.getReactions(postId).catch(() => null),
+                    window.InteractionsApi.getComments(postId).catch(() => null),
+                ]);
+
+                const card = document.getElementById(`feed-post-${postId}`);
+                if (rx?.data && card) {
+                    const countSpan = card.querySelector('.reaction-count');
+                    const btn = card.querySelector('.reaction-count')?.closest('button');
+                    if (countSpan) countSpan.textContent = String(rx.data.total ?? 0);
+                    if (btn) {
+                        btn.classList.toggle('text-substackOrange', !!rx.data.user_reaction);
+                    }
+                }
+
+                const listEl = document.getElementById(`inline-comment-list-${postId}`);
+                const badgeEl = document.getElementById(`comment-badge-${postId}`);
+                if (Array.isArray(cm?.data)) {
+                    if (badgeEl) badgeEl.textContent = String(cm.data.length);
+                    if (listEl) {
+                        listEl.innerHTML = cm.data.slice(-3).reverse().map(c => {
+                            const cMenuId = `cmt-menu-${postId}-${c.id}`;
+                            const encodedText = encodeURIComponent(c.content || '');
+                            return `
+                                <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start justify-between gap-2">
+                                    <div class="flex items-start space-x-2 min-w-0">
+                                        <img src="${Layout.escapeHtml(c.author?.avatar_url || 'https://i.pravatar.cc/150')}" class="w-5 h-5 rounded-full object-cover flex-shrink-0">
+                                        <div class="flex-1 min-w-0">
+                                            <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(c.author?.display_name || 'Độc giả')}:</span>
+                                            <span class="text-gray-300 ml-1 break-words">${Layout.escapeHtml(c.content)}</span>
+                                        </div>
+                                    </div>
+                                    <div class="relative flex-shrink-0" data-menu-wrap>
+                                        <button type="button" onclick="toggleActionMenu('${cMenuId}', this)" class="text-gray-500 hover:text-white px-1.5 py-0.5 rounded" title="Tùy chọn bình luận">
+                                            <i class="fa-solid fa-ellipsis text-[11px]"></i>
+                                        </button>
+                                        <div id="${cMenuId}" data-action-menu class="hidden absolute right-0 mt-1 w-40 bg-sidebarBg border border-borderDark rounded-xl shadow-xl py-1 z-30 text-[11px]">
+                                            <button type="button" onclick="copyCommentText(decodeURIComponent('${encodedText}'))" class="w-full px-3 py-1.5 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
+                                                <i class="fa-regular fa-copy text-gray-400"></i>
+                                                <span>Sao chép</span>
+                                            </button>
+                                            <button type="button" onclick="openFeedReportModal('comment', ${Number(postId)}, ${Number(c.id)})" class="w-full px-3 py-1.5 text-left text-rose-400 hover:bg-borderDark flex items-center space-x-2">
+                                                <i class="fa-regular fa-flag"></i>
+                                                <span>Báo cáo bình luận</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                }
+            } catch (_) {}
+        }
+
         function changePage(direction) {
             currentPage += direction;
             renderFeedUI();
@@ -468,52 +678,30 @@
 
         function toggleInlineCommentBox(postId) {
             const box = document.getElementById(`inline-comment-section-${postId}`);
-            if (box) box.classList.toggle('hidden');
+            if (!box) return;
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                loadPostInteractions(postId);
+            }
         }
 
-        // Thả cảm xúc trực tiếp
         async function handleFeedReaction(postId, type, btn) {
             Layout.requireAuth(async () => {
-                const user = Layout.getCurrentUser();
                 const countSpan = btn.querySelector('.reaction-count');
-                let count = parseInt(countSpan.textContent || '0', 10);
-
+                const currentCount = parseInt(countSpan.textContent || '0', 10);
                 try {
-                    const res = await fetch(`${API_BASE_URL}/reactions`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            user_id: user.id,
-                            target_id: postId,
-                            target_type: 'post',
-                            type: type
-                        }),
-                        signal: AbortSignal.timeout(3000)
-                    });
-                    const data = await res.json();
-
-                    if (data.action === 'created') {
-                        countSpan.textContent = count + 1;
-                        btn.classList.add('text-substackOrange');
-                        Layout.showToast('Bạn đã thích bài viết!', 'success');
-                    } else if (data.action === 'removed') {
-                        countSpan.textContent = Math.max(0, count - 1);
-                        btn.classList.remove('text-substackOrange');
-                        Layout.showToast('Đã bỏ thích bài viết.', 'info');
-                    }
-                    return;
+                    const res = await window.InteractionsApi.toggleReaction(postId, type);
+                    const total = res?.data?.total ?? currentCount;
+                    const active = !!res?.data?.user_reaction;
+                    countSpan.textContent = String(total);
+                    btn.classList.toggle('text-substackOrange', active);
+                    Layout.showToast(active ? 'Bạn đã thích bài viết!' : 'Đã bỏ thích bài viết.', active ? 'success' : 'info');
                 } catch (err) {
-                    console.warn('Lỗi API reaction, cập nhật tạm thời:', err);
+                    Layout.showToast(err?.message || 'Lỗi thả cảm xúc.', 'error');
                 }
-
-                // Fallback UI
-                countSpan.textContent = count + 1;
-                btn.classList.add('text-substackOrange');
-                Layout.showToast('Đã thích bài viết!', 'success');
             });
         }
 
-        // Gửi bình luận trực tiếp
         async function submitInlineComment(postId) {
             Layout.requireAuth(async () => {
                 const input = document.getElementById(`inline-comment-input-${postId}`);
@@ -528,84 +716,140 @@
                 const badge = document.getElementById(`comment-badge-${postId}`);
 
                 try {
-                    const res = await fetch(`${API_BASE_URL}/comments`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            post_id: postId,
-                            user_id: user.id,
-                            content: content
-                        }),
-                        signal: AbortSignal.timeout(3000)
-                    });
-                    const data = await res.json();
-
-                    if (data.success) {
-                        input.value = '';
-                        const itemHtml = `
-                            <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start space-x-2">
-                                <img src="${user.avatar_url || 'https://i.pravatar.cc/150'}" class="w-5 h-5 rounded-full object-cover">
-                                <div class="flex-1">
-                                    <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(user.display_name)}:</span>
-                                    <span class="text-gray-300 ml-1">${Layout.escapeHtml(content)}</span>
+                    const res = await window.InteractionsApi.createComment(postId, content);
+                    const c = res?.data;
+                    input.value = '';
+                    const commentId = Number(c?.id || Date.now());
+                    const cMenuId = `cmt-menu-${postId}-${commentId}`;
+                    const encodedText = encodeURIComponent(c?.content || content);
+                    const itemHtml = `
+                        <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start justify-between gap-2">
+                            <div class="flex items-start space-x-2 min-w-0">
+                                <img src="${Layout.escapeHtml(c?.author?.avatar_url || user.avatar_url || 'https://i.pravatar.cc/150')}" class="w-5 h-5 rounded-full object-cover flex-shrink-0">
+                                <div class="flex-1 min-w-0">
+                                    <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(c?.author?.display_name || user.display_name)}:</span>
+                                    <span class="text-gray-300 ml-1 break-words">${Layout.escapeHtml(c?.content || content)}</span>
                                 </div>
                             </div>
-                        `;
-                        listContainer.insertAdjacentHTML('afterbegin', itemHtml);
-                        badge.textContent = parseInt(badge.textContent || '0', 10) + 1;
-                        Layout.showToast('Bình luận đã được lưu vào database!', 'success');
-                        return;
-                    }
-                } catch (err) {
-                    console.warn('Lỗi API bình luận, lưu tạm MockData:', err);
-                }
-
-                // Fallback MockData
-                input.value = '';
-                listContainer.insertAdjacentHTML('afterbegin', `
-                    <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start space-x-2">
-                        <div class="flex-1">
-                            <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(user.display_name)}:</span>
-                            <span class="text-gray-300 ml-1">${Layout.escapeHtml(content)}</span>
+                            <div class="relative flex-shrink-0" data-menu-wrap>
+                                <button type="button" onclick="toggleActionMenu('${cMenuId}', this)" class="text-gray-500 hover:text-white px-1.5 py-0.5 rounded" title="Tùy chọn bình luận">
+                                    <i class="fa-solid fa-ellipsis text-[11px]"></i>
+                                </button>
+                                <div id="${cMenuId}" data-action-menu class="hidden absolute right-0 mt-1 w-40 bg-sidebarBg border border-borderDark rounded-xl shadow-xl py-1 z-30 text-[11px]">
+                                    <button type="button" onclick="copyCommentText(decodeURIComponent('${encodedText}'))" class="w-full px-3 py-1.5 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
+                                        <i class="fa-regular fa-copy text-gray-400"></i>
+                                        <span>Sao chép</span>
+                                    </button>
+                                    <button type="button" onclick="openFeedReportModal('comment', ${Number(postId)}, ${commentId})" class="w-full px-3 py-1.5 text-left text-rose-400 hover:bg-borderDark flex items-center space-x-2">
+                                        <i class="fa-regular fa-flag"></i>
+                                        <span>Báo cáo bình luận</span>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                `);
-                badge.textContent = parseInt(badge.textContent || '0', 10) + 1;
-                Layout.showToast('Đã gửi bình luận!', 'info');
+                    `;
+                    listContainer.insertAdjacentHTML('afterbegin', itemHtml);
+                    badge.textContent = String(parseInt(badge.textContent || '0', 10) + 1);
+                    Layout.showToast('Đã gửi bình luận.', 'success');
+                } catch (err) {
+                    Layout.showToast(err?.message || 'Lỗi gửi bình luận.', 'error');
+                }
             });
         }
 
-        function toggleFollowAuthor(authorId, btn) {
-            Layout.requireAuth(() => {
-                if (btn.classList.contains('followed')) {
-                    btn.classList.remove('followed', 'bg-substackOrange', 'text-white');
-                    btn.classList.add('bg-cardBg', 'text-substackOrange');
-                    btn.textContent = 'Theo dõi';
-                    Layout.showToast('Đã hủy theo dõi tác giả.', 'info');
-                } else {
-                    btn.classList.add('followed', 'bg-substackOrange', 'text-white');
-                    btn.classList.remove('bg-cardBg', 'text-substackOrange');
-                    btn.textContent = 'Đang theo dõi';
-                    Layout.showToast('Đã theo dõi tác giả thành công!', 'success');
+        async function toggleFollowAuthor(authorId, btn) {
+            Layout.requireAuth(async () => {
+                const currentUser = Layout.getCurrentUser();
+                const key = String(authorId);
+                if (String(currentUser?.id) === key) {
+                    Layout.showToast('Bạn không thể tự theo dõi chính mình.', 'warning');
+                    return;
+                }
+
+                try {
+                    const res = await window.FollowsApi.toggle(key);
+                    const isFollowing = !!res?.following;
+                    followStatusMap.set(key, isFollowing);
+                    applyFollowButtonsUI(key, isFollowing);
+                    Layout.showToast(res?.message || (isFollowing ? 'Đã theo dõi tác giả!' : 'Đã hủy theo dõi tác giả.'), 'success');
+                } catch (err) {
+                    Layout.showToast(err?.message || 'Không thể cập nhật theo dõi.', 'error');
                 }
             });
+        }
+
+        function openFeedReportModal(targetType, postId, commentId = null) {
+            closeAllActionMenus();
+            Layout.requireAuth(() => {
+                reportTarget = { type: targetType, postId, commentId };
+                const titleSpan = document.querySelector('#feedReportModalTitle span');
+                if (titleSpan) {
+                    titleSpan.textContent = targetType === 'comment'
+                        ? 'Báo cáo bình luận vi phạm'
+                        : 'Báo cáo bài viết vi phạm';
+                }
+                syncFeedReportReason();
+                const modal = document.getElementById('feedReportModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            });
+        }
+
+        function closeFeedReportModal() {
+            const modal = document.getElementById('feedReportModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            reportTarget = { type: 'post', postId: null, commentId: null };
+        }
+
+        function syncFeedReportReason() {
+            const preset = document.getElementById('feedReportReasonPreset').value;
+            if (preset) document.getElementById('feedReportReasonText').value = preset;
+        }
+
+        async function submitFeedReport(e) {
+            e.preventDefault();
+            const reason = (document.getElementById('feedReportReasonText').value || '').trim();
+            if (!reason || !window.InteractionsApi) return;
+
+            const isComment = reportTarget.type === 'comment';
+            const targetId = isComment ? Number(reportTarget.commentId) : Number(reportTarget.postId);
+            if (!targetId) return;
+
+            try {
+                await window.InteractionsApi.createReport({
+                    target_type: isComment ? 'comment' : 'post',
+                    target_id: targetId,
+                    post_id: reportTarget.postId ? Number(reportTarget.postId) : null,
+                    comment_id: isComment ? Number(reportTarget.commentId) : null,
+                    reason,
+                });
+                closeFeedReportModal();
+                Layout.showToast('Đã gửi báo cáo vi phạm cho quản trị viên.', 'success');
+            } catch (err) {
+                Layout.showToast(err?.message || 'Không thể gửi báo cáo.', 'error');
+            }
         }
 
         function renderPopularPosts() {
             const container = document.getElementById('popularPostsList');
             if (!container) return;
 
-            const popular = [...MockData.posts]
-                .filter(p => p.status === 'published' && !p.deleted_at)
-                .sort((a, b) => (b.views_count || 0) - (a.views_count || 0))
+            const popular = [...allFeedPosts]
+                .sort((a, b) => (b.views_count || 0) - (a.views_count || 0) || Number(b.id) - Number(a.id))
                 .slice(0, 4);
+
+            if (popular.length === 0) {
+                container.innerHTML = '<p class="text-xs text-gray-500">Chưa có dữ liệu.</p>';
+                return;
+            }
 
             container.innerHTML = popular.map((p, idx) => `
                 <div class="flex items-start space-x-3 cursor-pointer group" onclick="window.location.href='post-detail.html?slug=${encodeURIComponent(p.slug)}'">
                     <span class="text-base font-extrabold text-gray-600 group-hover:text-substackOrange transition">0${idx + 1}</span>
                     <div class="flex-1">
                         <h4 class="text-xs font-semibold text-white group-hover:text-substackOrange transition line-clamp-2 leading-snug">
-                            ${Layout.escapeHtml(p.title)}
+                            ${Layout.escapeHtml(p.title || p.slug || '')}
                         </h4>
                         <span class="text-[10px] text-gray-500 mt-0.5 block">${Layout.formatNumber(p.views_count || 0)} lượt xem</span>
                     </div>
@@ -617,21 +861,33 @@
             const container = document.getElementById('recommendedAuthorsList');
             if (!container) return;
 
-            const authors = (MockData.users || []).filter(u => (u.role_id === 2 || u.role_id === 1) && u.is_active).slice(0, 3);
+            const map = new Map();
+            for (const p of allFeedPosts) {
+                if (p.author && p.author.handle && !map.has(String(p.author.id))) {
+                    map.set(String(p.author.id), p.author);
+                }
+            }
+
+            const authors = Array.from(map.values()).slice(0, 3);
+            if (authors.length === 0) {
+                container.innerHTML = '<p class="text-xs text-gray-500">Chưa có dữ liệu.</p>';
+                return;
+            }
+
             container.innerHTML = authors.map(u => `
                 <div class="flex items-center justify-between">
                     <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
-                        <img src="${u.avatar_url || 'https://i.pravatar.cc/150'}" alt="${Layout.escapeHtml(u.display_name)}" class="w-8 h-8 rounded-full object-cover border border-borderDark flex-shrink-0">
+                        <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(u.display_name)}" class="w-8 h-8 rounded-full object-cover border border-borderDark flex-shrink-0">
                         <div class="truncate">
                             <p class="text-xs font-bold text-white truncate hover:underline">${Layout.escapeHtml(u.display_name)}</p>
                             <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
                         </div>
                     </div>
-                    <button onclick="toggleFollowAuthor(${u.id}, this)" class="bg-borderDark hover:bg-gray-700 text-substackOrange text-[11px] font-semibold px-2.5 py-1 rounded-full transition flex-shrink-0">
-                        Theo dõi
-                    </button>
+                    ${renderFollowButtonHtml(u.id, 'text-[11px] px-2.5')}
                 </div>
             `).join('');
+
+            authors.forEach(u => syncFollowButton(u.id));
         }
     </script>
 </body>

@@ -47,12 +47,12 @@
 
             <!-- Tabs: 2 Tab chính: Bài viết / Ghi chú -->
             <div class="border-b border-borderDark flex space-x-6 text-sm font-semibold">
-                <button id="tabPostsBtn" onclick="switchTab('posts')" class="pb-3 text-white border-b-2 border-substackOrange flex items-center space-x-2">
+                <button type="button" id="tabPostsBtn" onclick="switchTab('posts')" class="pb-3 text-white border-b-2 border-substackOrange flex items-center space-x-2">
                     <i class="fa-regular fa-newspaper"></i>
                     <span>Bài viết</span>
                     <span id="tabPostsCount" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
                 </button>
-                <button id="tabNotesBtn" onclick="switchTab('notes')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2">
+                <button type="button" id="tabNotesBtn" onclick="switchTab('notes')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2">
                     <i class="fa-regular fa-note-sticky"></i>
                     <span>Ghi chú</span>
                     <span id="tabNotesCount" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
@@ -75,7 +75,7 @@
                     <i class="fa-solid fa-user-pen text-substackOrange"></i>
                     <span>Chỉnh sửa hồ sơ cá nhân</span>
                 </h3>
-                <button onclick="closeEditProfileModal()" class="text-gray-400 hover:text-white">
+                <button type="button" onclick="closeEditProfileModal()" class="text-gray-400 hover:text-white">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -100,14 +100,32 @@
             </div>
 
             <div class="flex justify-end space-x-2 pt-2 border-t border-borderDark">
-                <button onclick="closeEditProfileModal()" class="px-4 py-2 bg-cardBg text-gray-300 rounded-xl hover:bg-borderDark">Hủy</button>
-                <button onclick="saveProfileChanges()" class="px-5 py-2 bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold rounded-xl shadow">Lưu thay đổi</button>
+                <button type="button" onclick="closeEditProfileModal()" class="px-4 py-2 bg-cardBg text-gray-300 rounded-xl hover:bg-borderDark">Hủy</button>
+                <button type="button" onclick="saveProfileChanges()" class="px-5 py-2 bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold rounded-xl shadow">Lưu thay đổi</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DANH SÁCH FOLLOWERS / FOLLOWING -->
+    <div id="followListModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-borderDark">
+                <h3 id="followListModalTitle" class="text-sm font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-users text-substackOrange"></i>
+                    <span>Người theo dõi</span>
+                </h3>
+                <button type="button" onclick="closeFollowListModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="followListModalBody" class="p-4 overflow-y-auto space-y-3 text-xs flex-1">
+                <!-- Render qua JS -->
             </div>
         </div>
     </div>
 
     <!-- Modal Báo Cáo Ghi Chú -->
-    <div id="noteReportModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="noteReportModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md p-6 relative shadow-2xl space-y-4 text-xs">
             <h3 class="font-bold text-white text-sm flex items-center space-x-2 text-rose-400">
                 <i class="fa-solid fa-flag"></i>
@@ -125,8 +143,8 @@
                 </label>
             </div>
             <div class="flex justify-end space-x-2 pt-2">
-                <button onclick="document.getElementById('noteReportModal').classList.add('hidden')" class="px-3 py-1.5 bg-cardBg rounded-lg text-gray-300">Hủy</button>
-                <button onclick="submitNoteReport()" class="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg">Gửi</button>
+                <button type="button" onclick="closeNoteReportModal()" class="px-3 py-1.5 bg-cardBg rounded-lg text-gray-300">Hủy</button>
+                <button type="button" onclick="submitNoteReport()" class="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg">Gửi</button>
             </div>
         </div>
     </div>
@@ -138,20 +156,25 @@
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
+    <script src="../assets/js/follows-api.js"></script>
 
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
         let currentProfileUser = null;
+        let currentFollowStats = { followers_count: 0, following_count: 0, is_following: false };
         let isUsingDatabase = false;
         let activeTab = 'posts';
         let reportingNoteId = null;
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                await window.Layout.syncSession({ rerender: false });
+            }
             Layout.renderHeader('appHeader');
             Layout.renderSidebar('profile', 'appSidebar');
             Layout.renderBottomNav('profile', 'appBottomNav');
 
-            loadProfile();
+            await loadProfile();
 
             window.addEventListener('demoStateChanged', () => {
                 loadProfile();
@@ -167,7 +190,6 @@
             const currentUser = Layout.getCurrentUser();
             const handleParam = urlParams.get('handle') || (currentUser ? currentUser.handle : 'hoanganh');
 
-            // 1. Loading UI
             if (state === 'loading') {
                 headerBox.innerHTML = `
                     <div class="animate-pulse space-y-4">
@@ -190,7 +212,6 @@
                 return;
             }
 
-            // 2. Error Demo State
             if (state === 'error') {
                 headerBox.innerHTML = `<h2 class="text-base font-bold text-rose-400">Lỗi không thể tải thông tin hồ sơ</h2>`;
                 contentArea.innerHTML = `
@@ -198,15 +219,13 @@
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
                         <h3 class="text-sm font-bold text-white">Không thể kết nối máy chủ</h3>
                         <p class="text-xs text-gray-400">Vui lòng thử lại sau.</p>
-                        <button onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                        <button type="button" onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
                     </div>
                 `;
                 return;
             }
 
-            // ========================================================
-            // BƯỚC 1: ƯU TIÊN KIỂM TRA & LẤY DỮ LIỆU TỪ DATABASE (MYSQL)
-            // ========================================================
+            // 1. Ưu tiên lấy dữ liệu từ API Backend (MySQL)
             try {
                 const res = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(handleParam)}`, {
                     signal: AbortSignal.timeout(3500)
@@ -216,17 +235,16 @@
                 if (res.ok && result.success && result.data) {
                     currentProfileUser = result.data;
                     isUsingDatabase = true;
+                    await refreshFollowStats(currentProfileUser.id);
                     renderProfileHeader(currentProfileUser);
                     renderTabContent();
                     return;
                 }
             } catch (apiErr) {
-                console.warn('API Backend người dùng không phản hồi hoặc lỗi, chuyển sang kiểm tra MockData:', apiErr);
+                console.warn('API Backend người dùng không phản hồi, chuyển sang MockData:', apiErr);
             }
 
-            // ========================================================
-            // BƯỚC 2: FALLBACK SANG MOCK-DATA NẾU DATABASE CHƯA CÓ DỮ LIỆU
-            // ========================================================
+            // 2. Fallback sang MockData
             isUsingDatabase = false;
             const user = (MockData.users || []).find(u => u.handle.toLowerCase() === handleParam.toLowerCase());
 
@@ -243,30 +261,40 @@
             }
 
             currentProfileUser = user;
+            currentFollowStats = {
+                followers_count: (MockData.follows || []).filter(f => f.following_id == user.id).length,
+                following_count: (MockData.follows || []).filter(f => f.follower_id == user.id).length,
+                is_following: false,
+            };
+            await refreshFollowStats(currentProfileUser.id);
             renderProfileHeader(user);
             renderTabContent();
+        }
+
+        async function refreshFollowStats(userId) {
+            if (!userId || !window.FollowsApi) return;
+            try {
+                const stats = await window.FollowsApi.getStats(userId);
+                if (stats && typeof stats.followers_count === 'number') {
+                    currentFollowStats = stats;
+                }
+            } catch (err) {
+                console.warn('Không tải được thống kê follow từ API:', err);
+            }
         }
 
         function renderProfileHeader(user) {
             const headerBox = document.getElementById('profileHeaderSection');
             const currentUser = Layout.getCurrentUser();
-            
-            // Xác thực quyền sở hữu để hiện nút "Chỉnh sửa hồ sơ"
+
             const isOwner = currentUser && (
-                currentUser.handle.toLowerCase() === user.handle.toLowerCase() ||
-                (currentUser.id && user.id && currentUser.id.toString() === user.id.toString())
+                (currentUser.handle && user.handle && currentUser.handle.toLowerCase() === user.handle.toLowerCase()) ||
+                (currentUser.id && user.id && String(currentUser.id) === String(user.id))
             );
 
-            // Số người theo dõi: Ưu tiên đếm từ database nếu có, không thì đếm mock
-            let followersCount = 0;
-            let followingCount = 0;
-            if (user._count && typeof user._count.follows_following === 'number') {
-                followersCount = user._count.follows_following;
-                followingCount = user._count.follows_follower || 0;
-            } else {
-                followersCount = (MockData.follows || []).filter(f => f.following_id == user.id).length;
-                followingCount = (MockData.follows || []).filter(f => f.follower_id == user.id).length;
-            }
+            const followersCount = currentFollowStats.followers_count ?? 0;
+            const followingCount = currentFollowStats.following_count ?? 0;
+            const isFollowing = !!currentFollowStats.is_following;
 
             const roleId = Number(user.role_id || 3);
             const avatar = user.avatar_url || `https://i.pravatar.cc/150?u=${user.handle}`;
@@ -274,9 +302,9 @@
             headerBox.innerHTML = `
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
                     <div class="flex items-start sm:items-center space-x-4">
-                        <img src="${avatar}" alt="${Layout.escapeHtml(user.display_name)}" class="w-20 h-20 rounded-full object-cover border-2 border-borderDark shadow-lg flex-shrink-0">
+                        <img src="${Layout.escapeHtml(avatar)}" alt="${Layout.escapeHtml(user.display_name)}" class="w-20 h-20 rounded-full object-cover border-2 border-borderDark shadow-lg flex-shrink-0">
                         <div class="space-y-1">
-                            <div class="flex items-center space-x-2">
+                            <div class="flex items-center space-x-2 flex-wrap">
                                 <h1 class="text-xl sm:text-2xl font-bold text-white">${Layout.escapeHtml(user.display_name)}</h1>
                                 ${roleId === 1 ? '<span class="bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full">ADMIN</span>' : ''}
                                 ${roleId === 2 ? '<span class="bg-substackOrange/20 text-substackOrange border border-substackOrange/30 text-[10px] font-bold px-2 py-0.5 rounded-full">BLOGGER</span>' : ''}
@@ -284,33 +312,150 @@
                             </div>
                             <p class="text-xs text-gray-400">@${Layout.escapeHtml(user.handle)}</p>
                             <div class="flex items-center space-x-4 text-xs text-gray-400 pt-1">
-                                <span><strong class="text-white">${followersCount}</strong> người theo dõi</span>
+                                <button type="button" onclick="openFollowListModal('followers')" class="hover:text-white transition">
+                                    <strong id="profileFollowersCount" class="text-white">${followersCount}</strong> người theo dõi
+                                </button>
                                 <span>•</span>
-                                <span><strong class="text-white">${followingCount}</strong> đang theo dõi</span>
+                                <button type="button" onclick="openFollowListModal('following')" class="hover:text-white transition">
+                                    <strong id="profileFollowingCount" class="text-white">${followingCount}</strong> đang theo dõi
+                                </button>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Nút hành động -->
                     <div class="flex items-center space-x-3 w-full sm:w-auto">
                         ${isOwner ? `
-                            <button onclick="openEditProfileModal()" class="w-full sm:w-auto bg-cardBg hover:bg-borderDark border border-borderDark text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition shadow flex items-center justify-center space-x-2">
+                            <button type="button" onclick="openEditProfileModal()" class="w-full sm:w-auto bg-cardBg hover:bg-borderDark border border-borderDark text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition shadow flex items-center justify-center space-x-2">
                                 <i class="fa-solid fa-pen-to-square"></i>
                                 <span>Chỉnh sửa hồ sơ</span>
                             </button>
                         ` : `
-                            <button onclick="toggleFollowProfile(this)" class="w-full sm:w-auto bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-6 py-2.5 rounded-xl transition shadow">
-                                Theo dõi
+                            <button type="button" id="profileFollowBtn" onclick="toggleFollowProfile(this)" class="w-full sm:w-auto ${isFollowing ? 'followed bg-cardBg border border-borderDark text-white' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'} text-xs font-semibold px-6 py-2.5 rounded-xl transition shadow">
+                                ${isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
                             </button>
                         `}
                     </div>
                 </div>
 
-                <!-- Bio -->
                 <div class="mt-4 pt-4 border-t border-borderDark text-xs sm:text-sm text-gray-300 leading-relaxed">
                     ${Layout.escapeHtml(user.bio || 'Chưa cập nhật phần tự giới thiệu bản thân.')}
                 </div>
             `;
+        }
+
+        async function toggleFollowProfile(btn) {
+            if (!currentProfileUser?.id) return;
+            Layout.requireAuth(async () => {
+                const currentUser = Layout.getCurrentUser();
+                if (String(currentUser?.id) === String(currentProfileUser.id)) {
+                    Layout.showToast('Bạn không thể tự theo dõi chính mình.', 'warning');
+                    return;
+                }
+
+                try {
+                    const res = await window.FollowsApi.toggle(currentProfileUser.id);
+                    const isFollowing = !!res?.following;
+                    if (res?.data) {
+                        currentFollowStats = res.data;
+                    } else {
+                        currentFollowStats.is_following = isFollowing;
+                    }
+
+                    btn.className = `w-full sm:w-auto ${isFollowing ? 'followed bg-cardBg border border-borderDark text-white' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'} text-xs font-semibold px-6 py-2.5 rounded-xl transition shadow`;
+                    btn.textContent = isFollowing ? 'Đang theo dõi' : 'Theo dõi';
+
+                    const followersEl = document.getElementById('profileFollowersCount');
+                    const followingEl = document.getElementById('profileFollowingCount');
+                    if (followersEl) followersEl.textContent = String(currentFollowStats.followers_count ?? 0);
+                    if (followingEl) followingEl.textContent = String(currentFollowStats.following_count ?? 0);
+
+                    Layout.showToast(res?.message || (isFollowing ? 'Đã theo dõi người dùng!' : 'Đã hủy theo dõi.'), 'success');
+                } catch (err) {
+                    Layout.showToast(err?.message || 'Không thể cập nhật trạng thái theo dõi.', 'error');
+                }
+            });
+        }
+
+        async function openFollowListModal(type) {
+            if (!currentProfileUser?.id) return;
+            const modal = document.getElementById('followListModal');
+            const title = document.getElementById('followListModalTitle');
+            const body = document.getElementById('followListModalBody');
+
+            title.innerHTML = type === 'followers'
+                ? '<i class="fa-solid fa-users text-substackOrange"></i><span>Người theo dõi</span>'
+                : '<i class="fa-solid fa-user-check text-substackOrange"></i><span>Đang theo dõi</span>';
+
+            body.innerHTML = '<div class="py-8 text-center text-gray-400">Đang tải danh sách...</div>';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            try {
+                const res = type === 'followers'
+                    ? await window.FollowsApi.getFollowers(currentProfileUser.id)
+                    : await window.FollowsApi.getFollowing(currentProfileUser.id);
+                const users = Array.isArray(res?.data) ? res.data : [];
+
+                if (users.length === 0) {
+                    body.innerHTML = `
+                        <div class="py-8 text-center text-gray-400">
+                            ${type === 'followers' ? 'Chưa có người theo dõi nào.' : 'Chưa theo dõi ai.'}
+                        </div>
+                    `;
+                    return;
+                }
+
+                const me = Layout.getCurrentUser();
+                body.innerHTML = users.map(u => {
+                    const isMe = me && String(me.id) === String(u.id);
+                    const following = !!u.is_following;
+                    return `
+                        <div class="flex items-center justify-between gap-3 bg-darkBg border border-borderDark rounded-xl p-3">
+                            <a href="profile.html?handle=${encodeURIComponent(u.handle)}" class="flex items-center space-x-3 min-w-0 flex-1">
+                                <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150?img=12')}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-white truncate">${Layout.escapeHtml(u.display_name)}</p>
+                                    <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
+                                </div>
+                            </a>
+                            ${isMe ? '' : `
+                                <button type="button" onclick="toggleFollowInList('${u.id}', this)" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold transition flex-shrink-0 ${following ? 'bg-cardBg border border-borderDark text-white' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}">
+                                    ${following ? 'Đang theo dõi' : 'Theo dõi'}
+                                </button>
+                            `}
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                body.innerHTML = `<div class="py-8 text-center text-rose-400">${Layout.escapeHtml(err?.message || 'Lỗi tải danh sách.')}</div>`;
+            }
+        }
+
+        async function toggleFollowInList(targetUserId, btn) {
+            Layout.requireAuth(async () => {
+                try {
+                    const res = await window.FollowsApi.toggle(targetUserId);
+                    const following = !!res?.following;
+                    btn.className = `px-3 py-1.5 rounded-lg text-[11px] font-semibold transition flex-shrink-0 ${following ? 'bg-cardBg border border-borderDark text-white' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}`;
+                    btn.textContent = following ? 'Đang theo dõi' : 'Theo dõi';
+
+                    if (currentProfileUser?.id) {
+                        await refreshFollowStats(currentProfileUser.id);
+                        const followersEl = document.getElementById('profileFollowersCount');
+                        const followingEl = document.getElementById('profileFollowingCount');
+                        if (followersEl) followersEl.textContent = String(currentFollowStats.followers_count ?? 0);
+                        if (followingEl) followingEl.textContent = String(currentFollowStats.following_count ?? 0);
+                    }
+                } catch (err) {
+                    Layout.showToast(err?.message || 'Không thể cập nhật theo dõi.', 'error');
+                }
+            });
+        }
+
+        function closeFollowListModal() {
+            const modal = document.getElementById('followListModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
 
         function switchTab(tab) {
@@ -332,20 +477,19 @@
             if (!currentProfileUser) return;
             const container = document.getElementById('profileTabContent');
 
-            // 1. TAB BÀI VIẾT
+            const allPosts = isUsingDatabase && Array.isArray(currentProfileUser.posts)
+                ? currentProfileUser.posts
+                : (MockData.posts || []).filter(p => p.author_id == currentProfileUser.id && p.status === 'published' && !p.deleted_at);
+
+            const allNotes = isUsingDatabase && Array.isArray(currentProfileUser.notes)
+                ? currentProfileUser.notes
+                : (MockData.notes || []).filter(n => n.author_id == currentProfileUser.id);
+
+            document.getElementById('tabPostsCount').textContent = allPosts.length;
+            document.getElementById('tabNotesCount').textContent = allNotes.length;
+
             if (activeTab === 'posts') {
-                let posts = [];
-                // Ưu tiên bài viết từ Database API nếu có
-                if (isUsingDatabase && Array.isArray(currentProfileUser.posts)) {
-                    posts = currentProfileUser.posts;
-                } else {
-                    // Fallback bài viết từ MockData
-                    posts = (MockData.posts || []).filter(p => p.author_id == currentProfileUser.id && p.status === 'published' && !p.deleted_at);
-                }
-
-                document.getElementById('tabPostsCount').textContent = posts.length;
-
-                if (posts.length === 0) {
+                if (allPosts.length === 0) {
                     container.innerHTML = `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
                             <i class="fa-regular fa-newspaper text-3xl text-gray-500"></i>
@@ -356,7 +500,7 @@
                     return;
                 }
 
-                container.innerHTML = posts.map(post => {
+                container.innerHTML = allPosts.map(post => {
                     const rawContent = (post.content || '').replace(/<[^>]*>?/gm, '');
                     return `
                         <div class="bg-sidebarBg border border-borderDark hover:border-gray-600 rounded-2xl p-5 transition shadow-sm space-y-2.5">
@@ -376,19 +520,8 @@
                         </div>
                     `;
                 }).join('');
-            } 
-            // 2. TAB GHI CHÚ
-            else {
-                let notes = [];
-                if (isUsingDatabase && Array.isArray(currentProfileUser.notes)) {
-                    notes = currentProfileUser.notes;
-                } else {
-                    notes = (MockData.notes || []).filter(n => n.author_id == currentProfileUser.id);
-                }
-
-                document.getElementById('tabNotesCount').textContent = notes.length;
-
-                if (notes.length === 0) {
+            } else {
+                if (allNotes.length === 0) {
                     container.innerHTML = `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
                             <i class="fa-regular fa-note-sticky text-3xl text-gray-500"></i>
@@ -399,19 +532,19 @@
                     return;
                 }
 
-                container.innerHTML = notes.map(note => {
+                container.innerHTML = allNotes.map(note => {
                     const noteReactions = (MockData.reactions || []).filter(r => r.target_type === 'note' && r.note_id == note.id);
                     return `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center space-x-2.5">
-                                    <img src="${currentProfileUser.avatar_url || 'https://i.pravatar.cc/150'}" alt="Avatar" class="w-8 h-8 rounded-full object-cover">
+                                    <img src="${Layout.escapeHtml(currentProfileUser.avatar_url || 'https://i.pravatar.cc/150')}" alt="Avatar" class="w-8 h-8 rounded-full object-cover">
                                     <div>
                                         <p class="font-bold text-xs text-white">${Layout.escapeHtml(currentProfileUser.display_name)}</p>
                                         <span class="text-[10px] text-gray-500">${Layout.formatDate(note.created_at)}</span>
                                     </div>
                                 </div>
-                                <button onclick="openNoteReport(${note.id})" class="text-gray-500 hover:text-rose-400 text-xs" title="Báo cáo ghi chú">
+                                <button type="button" onclick="openNoteReport(${note.id})" class="text-gray-500 hover:text-rose-400 text-xs" title="Báo cáo ghi chú">
                                     <i class="fa-regular fa-flag"></i>
                                 </button>
                             </div>
@@ -420,12 +553,12 @@
 
                             ${note.image_url ? `
                                 <div class="rounded-xl overflow-hidden max-h-56 border border-borderDark">
-                                    <img src="${note.image_url}" alt="Ảnh ghi chú" class="w-full h-full object-cover">
+                                    <img src="${Layout.escapeHtml(note.image_url)}" alt="Ảnh ghi chú" class="w-full h-full object-cover">
                                 </div>
                             ` : ''}
 
                             <div class="pt-2 border-t border-borderDark flex items-center justify-between text-xs text-gray-400">
-                                <button onclick="reactToNote(${note.id})" class="flex items-center space-x-1 hover:text-rose-400 transition">
+                                <button type="button" onclick="reactToNote(${note.id})" class="flex items-center space-x-1 hover:text-rose-400 transition">
                                     <i class="fa-regular fa-heart"></i>
                                     <span>${noteReactions.length} Thích</span>
                                 </button>
@@ -437,9 +570,6 @@
             }
         }
 
-        // ========================================================
-        // HÀM LƯU HỒ SƠ: ƯU TIÊN DATABASE (PUT API) -> MOCKDATA DỰ PHÒNG
-        // ========================================================
         async function saveProfileChanges() {
             const newName = document.getElementById('editDisplayName').value.trim();
             const newHandle = document.getElementById('editHandle').value.trim();
@@ -452,7 +582,6 @@
                 return;
             }
 
-            // 1. Ưu tiên gửi API cập nhật Database MySQL
             try {
                 const res = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(currentHandle)}`, {
                     method: 'PUT',
@@ -469,7 +598,6 @@
                 const data = await res.json();
 
                 if (res.ok && data.success) {
-                    // Cập nhật thành công vào Database -> Đồng bộ localStorage
                     const savedAuthUser = JSON.parse(localStorage.getItem('auth_user') || '{}');
                     const updatedUser = {
                         ...savedAuthUser,
@@ -484,7 +612,6 @@
                     closeEditProfileModal();
                     Layout.showToast('Cập nhật hồ sơ thành công vào Database MySQL!', 'success');
 
-                    // Chuyển hướng theo handle mới nếu có đổi handle
                     setTimeout(() => {
                         window.location.href = `profile.html?handle=${encodeURIComponent(data.user.handle)}`;
                     }, 350);
@@ -494,10 +621,9 @@
                     return;
                 }
             } catch (err) {
-                console.warn('Backend API cập nhật hồ sơ không phản hồi, fallback sang MockData nội bộ:', err);
+                console.warn('Backend API cập nhật hồ sơ không phản hồi, fallback sang MockData:', err);
             }
 
-            // 2. Nhánh dự phòng: Cập nhật MockData nội bộ khi backend chưa mở
             currentProfileUser.display_name = newName;
             currentProfileUser.handle = newHandle;
             currentProfileUser.bio = newBio;
@@ -515,22 +641,6 @@
             closeEditProfileModal();
             Layout.showToast('Cập nhật hồ sơ thành công (chế độ Mock)!', 'success');
             loadProfile();
-        }
-
-        function toggleFollowProfile(btn) {
-            Layout.requireAuth(() => {
-                if (btn.classList.contains('followed')) {
-                    btn.classList.remove('followed', 'bg-cardBg', 'border', 'border-borderDark');
-                    btn.classList.add('bg-substackOrange');
-                    btn.textContent = 'Theo dõi';
-                    Layout.showToast('Đã hủy theo dõi.', 'info');
-                } else {
-                    btn.classList.add('followed', 'bg-cardBg', 'border', 'border-borderDark');
-                    btn.classList.remove('bg-substackOrange');
-                    btn.textContent = 'Đang theo dõi';
-                    Layout.showToast('Đã theo dõi người dùng!', 'success');
-                }
-            });
         }
 
         function reactToNote(noteId) {
@@ -552,27 +662,38 @@
         function openNoteReport(noteId) {
             Layout.requireAuth(() => {
                 reportingNoteId = noteId;
-                document.getElementById('noteReportModal').classList.remove('hidden');
+                const modal = document.getElementById('noteReportModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
             });
         }
 
-        function submitNoteReport() {
-            const reason = document.querySelector('input[name="noteReportReason"]:checked')?.value || 'Nội dung không phù hợp';
-            const user = Layout.getCurrentUser();
-            (MockData.reports = MockData.reports || []).push({
-                id: Date.now(),
-                reporter_id: user.id,
-                target_type: 'note',
-                post_id: null,
-                note_id: reportingNoteId,
-                comment_id: null,
-                reason: reason,
-                status: 'pending',
-                created_at: new Date().toISOString()
-            });
-            document.getElementById('noteReportModal').classList.add('hidden');
-            Layout.showToast('Đã gửi báo cáo ghi chú đến Quản trị viên.', 'success');
+        function closeNoteReportModal() {
+            const modal = document.getElementById('noteReportModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
+
+        async function submitNoteReport() {
+  const reason =
+    document.querySelector('input[name="noteReportReason"]:checked')?.value ||
+    'Nội dung không phù hợp';
+  if (!reportingNoteId || !window.InteractionsApi) return;
+
+  try {
+    await window.InteractionsApi.createReport({
+      target_type: 'note',
+      target_id: Number(reportingNoteId),
+      note_id: Number(reportingNoteId),
+      reason,
+    });
+    closeNoteReportModal();
+    Layout.showToast('Đã gửi báo cáo ghi chú đến Quản trị viên.', 'success');
+  } catch (err) {
+    Layout.showToast(err?.message || 'Không thể gửi báo cáo ghi chú.', 'error');
+  }
+}
+
 
         function openEditProfileModal() {
             if (!currentProfileUser) return;
@@ -580,11 +701,15 @@
             document.getElementById('editHandle').value = currentProfileUser.handle || '';
             document.getElementById('editBio').value = currentProfileUser.bio || '';
             document.getElementById('editAvatarUrl').value = currentProfileUser.avatar_url || '';
-            document.getElementById('editProfileModal').classList.remove('hidden');
+            const modal = document.getElementById('editProfileModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
         }
 
         function closeEditProfileModal() {
-            document.getElementById('editProfileModal').classList.add('hidden');
+            const modal = document.getElementById('editProfileModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
     </script>
 </body>

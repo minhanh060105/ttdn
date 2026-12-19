@@ -4,77 +4,24 @@ import {
   Delete,
   Get,
   Headers,
-  HttpCode,
-  HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
-  Put,
   Query,
 } from '@nestjs/common';
 import { PostsService } from './posts.service';
 
-interface CreatePostDto {
-  title: string;
-  slug?: string;
-  content_html: string;
-  cover_image?: string | null;
-  category_id?: number | null;
-  language_id?: number | null;
-  status?: 'draft' | 'pending';
-}
-
-interface UpdatePostDto {
-  title?: string;
-  slug?: string;
-  content_html?: string;
-  cover_image?: string | null;
-  category_id?: number | null;
-  language_id?: number | null;
-  status?: 'draft' | 'pending';
-}
-
-@Controller('api/posts')
+@Controller('posts')
 export class PostsController {
   constructor(private readonly postsService: PostsService) {}
 
-  private decodeBearerPayload(authHeader?: string): Record<string, any> | null {
-    if (!authHeader) return null;
-    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (!match) return null;
-    const parts = match[1].split('.');
-    if (parts.length !== 3) return null;
-    try {
-      const json = Buffer.from(parts[1], 'base64url').toString('utf8');
-      return JSON.parse(json);
-    } catch {
-      return null;
-    }
-  }
-
-  private parseActor(
-    userIdHeader?: string,
-    roleHeader?: string,
-    authHeader?: string,
-  ) {
-    const jwt = this.decodeBearerPayload(authHeader);
-    const rawId = userIdHeader ?? jwt?.sub ?? jwt?.userId ?? jwt?.id;
-    const userId = Number(rawId);
-
-    const rawRole = roleHeader ?? jwt?.role ?? '';
-    let role = String(rawRole).toLowerCase();
-    if (!role && jwt?.role_id !== undefined) {
-      const roleId = Number(jwt.role_id);
-      if (roleId === 1) role = 'admin';
-      else if (roleId === 2) role = 'blogger';
-      else if (roleId === 3) role = 'user';
-    }
-
-    return {
-      userId: Number.isFinite(userId) && userId > 0 ? userId : null,
-      role,
-    };
+  private parseActor(userIdHeader?: string, roleHeader?: string) {
+    const userId =
+      userIdHeader && Number.isFinite(Number(userIdHeader))
+        ? Number(userIdHeader)
+        : null;
+    const role = (roleHeader || 'user').toLowerCase();
+    return { userId, role };
   }
 
   @Get()
@@ -85,70 +32,10 @@ export class PostsController {
   @Get('mine')
   findMine(
     @Headers('x-user-id') userIdHeader?: string,
-    @Headers('x-user-role') roleHeader?: string,
-    @Headers('authorization') authHeader?: string,
     @Query('status') status?: string,
   ) {
-    const actor = this.parseActor(userIdHeader, roleHeader, authHeader);
-    return this.postsService.findMine(Number(actor.userId), status);
-  }
-
-  @Post()
-  create(
-    @Headers('x-user-id') userIdHeader: string | undefined,
-    @Headers('x-user-role') roleHeader: string | undefined,
-    @Headers('authorization') authHeader: string | undefined,
-    @Body() body: CreatePostDto,
-  ) {
-    return this.postsService.create(
-      this.parseActor(userIdHeader, roleHeader, authHeader),
-      body,
-    );
-  }
-
-  @Put(':id')
-  updateMine(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-id') userIdHeader: string | undefined,
-    @Headers('x-user-role') roleHeader: string | undefined,
-    @Headers('authorization') authHeader: string | undefined,
-    @Body() body: UpdatePostDto,
-  ) {
-    return this.postsService.updateMine(
-      id,
-      this.parseActor(userIdHeader, roleHeader, authHeader),
-      body,
-    );
-  }
-
-  @Delete(':id')
-  @HttpCode(HttpStatus.OK)
-  deleteMine(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-id') userIdHeader: string | undefined,
-    @Headers('x-user-role') roleHeader: string | undefined,
-    @Headers('authorization') authHeader: string | undefined,
-  ) {
-    return this.postsService.deleteMine(
-      id,
-      this.parseActor(userIdHeader, roleHeader, authHeader),
-    );
-  }
-
-  @Delete(':postId/comments/:commentId')
-  @HttpCode(HttpStatus.OK)
-  deleteCommentOnMyPost(
-    @Param('postId', ParseIntPipe) postId: number,
-    @Param('commentId', ParseIntPipe) commentId: number,
-    @Headers('x-user-id') userIdHeader: string | undefined,
-    @Headers('x-user-role') roleHeader: string | undefined,
-    @Headers('authorization') authHeader: string | undefined,
-  ) {
-    return this.postsService.deleteCommentOnMyPost(
-      postId,
-      commentId,
-      this.parseActor(userIdHeader, roleHeader, authHeader),
-    );
+    const userId = userIdHeader ? Number(userIdHeader) : NaN;
+    return this.postsService.findMine(userId, status);
   }
 
   @Get('admin/review')
@@ -156,25 +43,154 @@ export class PostsController {
     return this.postsService.findForAdmin(status);
   }
 
-  @Patch(':id/approve')
-  approve(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-id') userIdHeader?: string,
-    @Headers('authorization') authHeader?: string,
+  @Post('reports')
+  createReport(
+    @Headers('x-user-id') userIdHeader: string,
+    @Body()
+    body: {
+      target_type: 'post' | 'comment' | 'note';
+      post_id?: number;
+      comment_id?: number;
+      note_id?: number;
+      reason: string;
+    },
   ) {
-    const actor = this.parseActor(userIdHeader, 'admin', authHeader);
-    return this.postsService.reviewPost(id, 'published', actor.userId);
+    const userId = userIdHeader ? Number(userIdHeader) : null;
+    return this.postsService.createReport(userId, body);
+  }
+
+  @Post()
+  create(
+    @Headers('x-user-id') userIdHeader: string,
+    @Headers('x-user-role') roleHeader: string,
+    @Body()
+    body: {
+      title: string;
+      slug?: string;
+      content?: string;
+      content_html?: string;
+      thumbnail_url?: string | null;
+      cover_image?: string | null;
+      category_id?: number | null;
+      language_id?: number | null;
+      publication_id?: number | string | null;
+      status?: 'draft' | 'pending';
+    },
+  ) {
+    return this.postsService.create(this.parseActor(userIdHeader, roleHeader), body);
+  }
+
+  @Patch(':id')
+  updateMine(
+    @Param('id') id: string,
+    @Headers('x-user-id') userIdHeader: string,
+    @Headers('x-user-role') roleHeader: string,
+    @Body()
+    body: {
+      title?: string;
+      slug?: string;
+      content?: string;
+      content_html?: string;
+      thumbnail_url?: string | null;
+      cover_image?: string | null;
+      category_id?: number | null;
+      language_id?: number | null;
+      status?: 'draft' | 'pending';
+    },
+  ) {
+    return this.postsService.updateMine(
+      Number(id),
+      this.parseActor(userIdHeader, roleHeader),
+      body,
+    );
+  }
+
+  @Delete(':id')
+  deleteMine(
+    @Param('id') id: string,
+    @Headers('x-user-id') userIdHeader: string,
+    @Headers('x-user-role') roleHeader: string,
+  ) {
+    return this.postsService.deleteMine(
+      Number(id),
+      this.parseActor(userIdHeader, roleHeader),
+    );
+  }
+
+  @Delete(':postId/comments/:commentId')
+  deleteCommentOnMyPost(
+    @Param('postId') postId: string,
+    @Param('commentId') commentId: string,
+    @Headers('x-user-id') userIdHeader: string,
+    @Headers('x-user-role') roleHeader: string,
+  ) {
+    return this.postsService.deleteCommentOnMyPost(
+      Number(postId),
+      Number(commentId),
+      this.parseActor(userIdHeader, roleHeader),
+    );
+  }
+
+  @Patch(':id/approve')
+  approvePost(
+    @Param('id') id: string,
+    @Headers('x-user-id') reviewerHeader?: string,
+  ) {
+    const reviewerId = reviewerHeader ? Number(reviewerHeader) : null;
+    return this.postsService.reviewPost(Number(id), 'published', reviewerId);
   }
 
   @Patch(':id/reject')
-  reject(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-id') userIdHeader: string | undefined,
-    @Headers('authorization') authHeader: string | undefined,
+  rejectPost(
+    @Param('id') id: string,
+    @Headers('x-user-id') reviewerHeader: string,
     @Body() body: { reject_reason?: string; rejection_reason?: string },
   ) {
-    const actor = this.parseActor(userIdHeader, 'admin', authHeader);
-    const reason = body?.rejection_reason ?? body?.reject_reason;
-    return this.postsService.reviewPost(id, 'rejected', actor.userId, reason);
+    const reviewerId = reviewerHeader ? Number(reviewerHeader) : null;
+    const reason = body?.reject_reason ?? body?.rejection_reason;
+    return this.postsService.reviewPost(Number(id), 'rejected', reviewerId, reason);
+  }
+
+  @Get(':id/reactions')
+  getReactions(
+    @Param('id') id: string,
+    @Headers('x-user-id') userIdHeader?: string,
+  ) {
+    const userId = userIdHeader ? Number(userIdHeader) : null;
+    return this.postsService.getPostReactions(Number(id), userId);
+  }
+
+  @Post(':id/reactions')
+  toggleReaction(
+    @Param('id') id: string,
+    @Headers('x-user-id') userIdHeader: string,
+    @Body() body: { type?: string },
+  ) {
+    const userId = userIdHeader ? Number(userIdHeader) : null;
+    return this.postsService.togglePostReaction(
+      Number(id),
+      userId,
+      body?.type || 'like',
+    );
+  }
+
+  @Get(':id/comments')
+  getComments(@Param('id') id: string) {
+    return this.postsService.getPostComments(Number(id));
+  }
+
+  @Post(':id/comments')
+  createComment(
+    @Param('id') id: string,
+    @Headers('x-user-id') userIdHeader: string,
+    @Body() body: { content: string; parent_id?: number | null },
+  ) {
+    const userId = userIdHeader ? Number(userIdHeader) : null;
+    return this.postsService.createComment(
+      Number(id),
+      userId,
+      body?.content,
+      body?.parent_id,
+    );
   }
 }

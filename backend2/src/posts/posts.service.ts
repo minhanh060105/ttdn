@@ -88,7 +88,40 @@ export class PostsService {
     }
 
     const items = await qb.getMany();
-    return { success: true, data: items };
+    const authorIds = Array.from(
+      new Set(items.map((p) => String(p.author_id)).filter(Boolean)),
+    );
+
+    let authorMap = new Map<
+      string,
+      { id: string; display_name: string; handle: string; avatar_url: string | null }
+    >();
+
+    if (authorIds.length > 0) {
+      const placeholders = authorIds.map(() => '?').join(',');
+      const users: Array<{
+        id: string | number;
+        display_name: string;
+        handle: string;
+        avatar_url: string | null;
+      }> = await this.dataSource
+        .query(
+          `SELECT id, display_name, handle, avatar_url FROM users WHERE id IN (${placeholders})`,
+          authorIds,
+        )
+        .catch(() => []);
+
+      authorMap = new Map(
+        users.map((u) => [String(u.id), { ...u, id: String(u.id) }]),
+      );
+    }
+
+    const enriched = items.map((p) => ({
+      ...p,
+      author: authorMap.get(String(p.author_id)) || null,
+    }));
+
+    return { success: true, data: enriched };
   }
 
   async findMine(userId: number, status?: string) {
@@ -296,6 +329,200 @@ export class PostsService {
           ? 'Đã duyệt và xuất bản bài viết.'
           : 'Đã từ chối bài viết.',
       data: saved,
+    };
+  }
+
+  // ===================== MỤC 8: CẢM XÚC BÀI VIẾT (REACTIONS) =====================
+ async getPostReactions(postId: number, userId?: number | null) {
+  const rows: Array<{ type: string; count: number }> = await this.dataSource.query(
+    `SELECT \`type\`, COUNT(*) AS \`count\`
+     FROM \`reactions\`
+     WHERE \`target_type\` = 'post' AND \`target_id\` = ?
+     GROUP BY \`type\``,
+    [postId],
+  );
+
+  const counts: Record<string, number> = {};
+  let total = 0;
+  for (const r of rows) {
+    counts[r.type] = Number(r.count || 0);
+    total += counts[r.type];
+  }
+
+  let userReaction: string | null = null;
+  if (userId) {
+    const mine: Array<{ type: string }> = await this.dataSource.query(
+      `SELECT \`type\`
+       FROM \`reactions\`
+       WHERE \`target_type\` = 'post' AND \`target_id\` = ? AND \`user_id\` = ?
+       LIMIT 1`,
+      [postId, userId],
+    );
+    userReaction = mine?.[0]?.type || null;
+  }
+
+  return { success: true, data: { counts, total, user_reaction: userReaction } };
+}
+
+async togglePostReaction(postId: number, userId: number | null, type = 'like') {
+  if (!userId) {
+    throw new ForbiddenException('Vui lòng đăng nhập để thả cảm xúc.');
+  }
+
+  const post = await this.postRepo.findOne({ where: { id: String(postId) } });
+  if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
+
+  const existing: Array<{ id: number; type: string }> = await this.dataSource.query(
+    `SELECT \`id\`, \`type\`
+     FROM \`reactions\`
+     WHERE \`target_type\` = 'post' AND \`target_id\` = ? AND \`user_id\` = ?
+     LIMIT 1`,
+    [postId, userId],
+  );
+
+  if (existing.length > 0) {
+    if (existing[0].type === type) {
+      await this.dataSource.query('DELETE FROM `reactions` WHERE `id` = ?', [existing[0].id]);
+    } else {
+      await this.dataSource.query('UPDATE `reactions` SET `type` = ? WHERE `id` = ?', [
+        type,
+        existing[0].id,
+      ]);
+    }
+  } else {
+    await this.dataSource.query(
+      `INSERT INTO \`reactions\` (\`target_type\`, \`target_id\`, \`user_id\`, \`type\`, \`created_at\`)
+       VALUES ('post', ?, ?, ?, NOW())`,
+      [postId, userId, type],
+    );
+  }
+
+  return this.getPostReactions(postId, userId);
+}
+
+
+  // ===================== MỤC 9: BÌNH LUẬN BÀI VIẾT (COMMENTS) =====================
+  async getPostComments(postId: number) {
+    const rows: Array<any> = await this.dataSource.query(
+      `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at,
+              u.display_name, u.handle, u.avatar_url
+       FROM comments c
+       LEFT JOIN users u ON u.id = c.user_id
+       WHERE c.post_id = ?
+       ORDER BY c.created_at ASC, c.id ASC`,
+      [postId],
+    );
+
+    const data = rows.map((r) => ({
+      id: String(r.id),
+      post_id: String(r.post_id),
+      user_id: String(r.user_id),
+      parent_id: r.parent_id != null ? String(r.parent_id) : null,
+      content: r.content,
+      created_at: r.created_at,
+      author: {
+        id: String(r.user_id),
+        display_name: r.display_name || 'Thành viên',
+        handle: r.handle || 'user',
+        avatar_url: r.avatar_url || 'https://i.pravatar.cc/150?img=12',
+      },
+    }));
+
+    return { success: true, data };
+  }
+
+  async createComment(
+    postId: number,
+    userId: number | null,
+    content: string,
+    parentId?: number | null,
+  ) {
+    if (!userId) {
+      throw new ForbiddenException('Vui lòng đăng nhập để bình luận.');
+    }
+    const text = (content || '').trim();
+    if (!text) {
+      throw new BadRequestException('Nội dung bình luận không được để trống.');
+    }
+
+    const post = await this.postRepo.findOne({ where: { id: String(postId) } });
+    if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
+
+    const result = await this.dataSource.query(
+      'INSERT INTO `comments` (`post_id`, `user_id`, `parent_id`, `content`, `created_at`) VALUES (?, ?, ?, ?, NOW())',
+      [postId, userId, parentId || null, text],
+    );
+
+    const insertedId = result?.insertId;
+    const rows = await this.dataSource.query(
+      `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at,
+              u.display_name, u.handle, u.avatar_url
+       FROM comments c
+       LEFT JOIN users u ON u.id = c.user_id
+       WHERE c.id = ? LIMIT 1`,
+      [insertedId],
+    );
+
+    const r = rows?.[0];
+    return {
+      success: true,
+      message: 'Đã đăng bình luận.',
+      data: r
+        ? {
+            id: String(r.id),
+            post_id: String(r.post_id),
+            user_id: String(r.user_id),
+            parent_id: r.parent_id != null ? String(r.parent_id) : null,
+            content: r.content,
+            created_at: r.created_at,
+            author: {
+              id: String(r.user_id),
+              display_name: r.display_name || 'Thành viên',
+              handle: r.handle || 'user',
+              avatar_url: r.avatar_url || 'https://i.pravatar.cc/150?img=12',
+            },
+          }
+        : null,
+    };
+  }
+
+  // ===================== MỤC 10: BÁO CÁO VI PHẠM (REPORTS) =====================
+  async createReport(
+    reporterId: number | null,
+    dto: {
+      target_type: 'post' | 'comment' | 'note';
+      post_id?: number | null;
+      comment_id?: number | null;
+      note_id?: number | null;
+      reason: string;
+    },
+  ) {
+    if (!reporterId) {
+      throw new ForbiddenException('Vui lòng đăng nhập để gửi báo cáo.');
+    }
+    const reason = (dto.reason || '').trim();
+    if (!reason) {
+      throw new BadRequestException('Vui lòng nhập lý do báo cáo vi phạm.');
+    }
+
+    const targetType = dto.target_type || 'post';
+    await this.dataSource.query(
+      `INSERT INTO \`reports\`
+       (\`reporter_id\`, \`target_type\`, \`post_id\`, \`comment_id\`, \`note_id\`, \`reason\`, \`status\`, \`created_at\`)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW())`,
+      [
+        reporterId,
+        targetType,
+        dto.post_id || null,
+        dto.comment_id || null,
+        dto.note_id || null,
+        reason,
+      ],
+    );
+
+    return {
+      success: true,
+      message: 'Đã gửi báo cáo vi phạm cho quản trị viên.',
     };
   }
 }

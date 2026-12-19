@@ -1,5 +1,5 @@
 window.PostsApi = (function () {
-  const BASE = 'http://localhost:3000/api/posts';
+  const BASE = 'http://localhost:3000/posts';
 
   function readStoredUser() {
     try {

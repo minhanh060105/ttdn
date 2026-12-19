@@ -22,6 +22,121 @@ window.Layout = (function () {
         }
     }
 
+    window.NotificationsUI = (() => {
+        const BASE = 'http://localhost:3000/notifications';
+        const SEEN_KEY = 'seen_notification_ids';
+
+        function getHeaders() {
+            const h = { 'Content-Type': 'application/json' };
+            const user =
+                window.Layout && typeof window.Layout.getCurrentUser === 'function'
+                    ? window.Layout.getCurrentUser()
+                    : readStoredUser();
+            if (user?.id != null) h['x-user-id'] = String(user.id);
+            return h;
+        }
+
+        function getSeenSet() {
+            try {
+                const arr = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+                return new Set(Array.isArray(arr) ? arr : []);
+            } catch (_) {
+                return new Set();
+            }
+        }
+
+        function updateBadge(count) {
+            const badge = document.getElementById('notifBadgeCount');
+            if (!badge) return;
+            if (count > 0) {
+                badge.textContent = count > 9 ? '9+' : String(count);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        async function loadInto(pop) {
+            pop.innerHTML = '<div class="py-6 text-center text-gray-400">Đang tải thông báo...</div>';
+            try {
+                const res = await fetch(BASE, { cache: 'no-store', headers: getHeaders() });
+                const json = await res.json().catch(() => ({}));
+                const items = Array.isArray(json?.data) ? json.data : [];
+
+                const seen = getSeenSet();
+                items.forEach((it) => seen.add(it.id));
+                localStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(seen).slice(-100)));
+                updateBadge(0);
+
+                if (items.length === 0) {
+                    pop.innerHTML = '<div class="py-6 text-center text-gray-400">Chưa có thông báo mới.</div>';
+                    return;
+                }
+
+                pop.innerHTML = `
+                    <div class="flex items-center justify-between px-2 pb-2 border-b border-borderDark">
+                        <span class="font-bold text-white">Thông báo</span>
+                        <span class="text-[10px] text-gray-500">${items.length} hoạt động</span>
+                    </div>
+                    ${items.map((it) => `
+                        <a href="${Layout.escapeHtml(it.target_url || 'index.html')}" class="flex items-start space-x-2.5 p-2 rounded-xl hover:bg-cardBg transition">
+                            <img src="${Layout.escapeHtml(it.actor_avatar || 'https://i.pravatar.cc/150')}" class="w-8 h-8 rounded-full object-cover flex-shrink-0">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-gray-200 leading-snug">
+                                    <strong class="text-white">${Layout.escapeHtml(it.actor_name || 'Thành viên')}</strong>
+                                    ${it.actor_handle ? `<span class="text-gray-400"> @${Layout.escapeHtml(it.actor_handle)}</span>` : ''}
+                                    ${Layout.escapeHtml(it.message || '')}
+                                </p>
+                                <span class="text-[10px] text-gray-500">${Layout.formatDate(it.created_at)}</span>
+                            </div>
+                        </a>
+                    `).join('')}
+                `;
+            } catch (_) {
+                pop.innerHTML = '<div class="py-6 text-center text-rose-400">Không tải được thông báo.</div>';
+            }
+        }
+
+        async function toggleDropdown(anchorBtn, event) {
+            if (event) event.stopPropagation();
+            document.getElementById('headerUserDropdown')?.classList.add('hidden');
+
+            let pop = document.getElementById('notifDropdownPopover');
+            if (pop) {
+                const willOpen = pop.classList.contains('hidden');
+                pop.classList.toggle('hidden');
+                if (willOpen) await loadInto(pop);
+                return;
+            }
+
+            pop = document.createElement('div');
+            pop.id = 'notifDropdownPopover';
+            pop.className = 'fixed right-4 top-14 w-80 max-h-96 overflow-y-auto bg-sidebarBg border border-borderDark rounded-2xl shadow-2xl p-3 z-50 text-xs space-y-2';
+            document.body.appendChild(pop);
+
+            document.addEventListener('click', (e) => {
+                if (!pop.contains(e.target) && !anchorBtn?.contains(e.target)) {
+                    pop.classList.add('hidden');
+                }
+            });
+
+            await loadInto(pop);
+        }
+
+        async function refreshBadge() {
+            try {
+                const res = await fetch(BASE, { cache: 'no-store', headers: getHeaders() });
+                const json = await res.json().catch(() => ({}));
+                const items = Array.isArray(json?.data) ? json.data : [];
+                const seen = getSeenSet();
+                const unread = items.filter((it) => !seen.has(it.id)).length;
+                updateBadge(unread);
+            } catch (_) {}
+        }
+
+        return { toggleDropdown, refreshBadge };
+    })();
+
     // 1. Quản lý Trạng thái & Vai trò (ưu tiên role_id thật từ auth_user / MySQL)
     function getDemoRole() {
         const isLoggedInFlag = localStorage.getItem('isLoggedIn') === 'true';
@@ -76,7 +191,6 @@ window.Layout = (function () {
         return localStorage.getItem('isLoggedIn') === 'true' && hasSession && getDemoRole() !== 'guest';
     }
 
-    // Xóa toàn bộ phiên đăng nhập (dùng chung cho logout & setDemoRole('guest'))
     function clearSession() {
         localStorage.setItem('isLoggedIn', 'false');
         localStorage.setItem('demo_role', 'guest');
@@ -85,7 +199,6 @@ window.Layout = (function () {
         localStorage.removeItem('auth_user');
     }
 
-    // Lưu phiên sau khi đăng nhập/đăng ký/đồng bộ thành công
     function saveSession(user, token) {
         const roleId = Number(user.role_id ?? 3);
         const roleName = roleNameFromId(roleId);
@@ -110,7 +223,6 @@ window.Layout = (function () {
         return roleName;
     }
 
-    // Đồng bộ lại user & role_id mới nhất từ MySQL qua Backend NestJS
     async function syncSession(options = {}) {
         const { rerender = true } = options;
         if (localStorage.getItem('isLoggedIn') !== 'true') {
@@ -161,7 +273,6 @@ window.Layout = (function () {
         }
     }
 
-    // Chỉ chấp nhận đường dẫn tương đối trong cùng site, chặn open-redirect
     function getRedirectParam() {
         const raw = new URLSearchParams(window.location.search).get('redirect');
         if (!raw) return null;
@@ -169,7 +280,6 @@ window.Layout = (function () {
         return raw;
     }
 
-    // Trang đích sau đăng nhập: ?redirect= -> onboarding (nếu hồ sơ chưa xong) -> admin/index
     function resolvePostLoginRedirect(user) {
         const redirect = getRedirectParam();
         if (redirect) return redirect;
@@ -180,7 +290,7 @@ window.Layout = (function () {
                 if (pending && pending.email && user.email && pending.email.toLowerCase() === user.email.toLowerCase()) {
                     return 'onboarding.html';
                 }
-            } catch (e) { /* dữ liệu hỏng thì bỏ qua */ }
+            } catch (e) {}
         }
 
         if (Number(user.role_id) === 1) return 'admin/post-review.html';
@@ -199,7 +309,6 @@ window.Layout = (function () {
         }
     }
 
-    // Lấy thông tin người dùng hiện tại (ưu tiên auth_user đã lưu từ MySQL)
     function getCurrentUser() {
         const role = getDemoRole();
         if (role === 'guest') return null;
@@ -215,7 +324,6 @@ window.Layout = (function () {
     const isAdminPath = currentPath.includes('/admin/');
     const basePath = isAdminPath ? '../' : '';
 
-    // 2. Phân Quyền Trang (Route Guard)
     function checkPagePermissions() {
         const role = getDemoRole();
 
@@ -275,12 +383,9 @@ window.Layout = (function () {
         I18n.applyI18n();
     }
 
-    // 3. Render Thanh Demo (đã tắt để đưa vào dự án)
     function renderDemoBar() {
         const barContainer = document.getElementById('demoToolbarContainer');
-        if (barContainer) {
-            barContainer.remove();
-        }
+        if (barContainer) barContainer.remove();
         if (!ENABLE_DEMO_BAR) return;
     }
 
@@ -289,7 +394,6 @@ window.Layout = (function () {
         renderDemoBar();
     }
 
-    // 4. Toast Thông báo
     function showToast(message, type = 'info') {
         let container = document.getElementById('toastContainer');
         if (!container) {
@@ -334,7 +438,6 @@ window.Layout = (function () {
         }, 3500);
     }
 
-    // 5. Modal Xác Nhận Hành Động
     function showConfirmModal({ title = I18n.t('layout.confirm_title'), message = I18n.t('layout.confirm_message'), confirmText = I18n.t('layout.confirm_ok'), confirmClass = 'bg-red-600 hover:bg-red-700', onConfirm } = {}) {
         let modal = document.getElementById('globalConfirmModal');
         if (!modal) {
@@ -384,7 +487,6 @@ window.Layout = (function () {
         document.addEventListener('keydown', escHandler);
     }
 
-    // 6. Modal Đăng Nhập Dùng Chung
     function openAuthModal() {
         let modal = document.getElementById('globalAuthModal');
         if (!modal) {
@@ -429,7 +531,6 @@ window.Layout = (function () {
         if (modal) modal.classList.add('hidden');
     }
 
-    // Xử lý đăng nhập qua API Backend NestJS kết nối MySQL
     async function executeQuickLogin() {
         const email = (document.getElementById('quickLoginEmail')?.value || '').trim().toLowerCase();
         const password = (document.getElementById('quickLoginPassword')?.value || '').trim();
@@ -488,7 +589,6 @@ window.Layout = (function () {
         return true;
     }
 
-    // 7. Định Dạng Ngày & Số
     function formatDate(dateStr) {
         if (!dateStr) return '';
         const d = new Date(dateStr);
@@ -514,7 +614,6 @@ window.Layout = (function () {
             .replace(/'/g, '&#39;');
     }
 
-    // 8. Render Header & Sidebar Dùng Chung
     function renderHeader(targetId = 'appHeader') {
         const el = document.getElementById(targetId);
         if (!el) return;
@@ -598,9 +697,24 @@ window.Layout = (function () {
                         Đăng nhập
                     </button>
                 ` : `
-                    <a href="${basePath}my-notes.html" class="hover:text-white text-sm" data-i18n-title="header.notifications" title="Ghi chú nhanh"><i class="fa-regular fa-bell"></i></a>
-                    <div class="relative group">
-                        <div class="flex items-center space-x-2 cursor-pointer py-1" onclick="document.getElementById('headerUserDropdown')?.classList.toggle('hidden')">
+                    <div class="relative">
+                        <button
+                            type="button"
+                            id="notifBellBtn"
+                            onclick="NotificationsUI.toggleDropdown(this, event)"
+                            class="relative text-gray-400 hover:text-white p-2 rounded-full hover:bg-cardBg transition"
+                            data-i18n-title="header.notifications"
+                            title="Thông báo"
+                        >
+                            <i class="fa-regular fa-bell text-base"></i>
+                            <span
+                                id="notifBadgeCount"
+                                class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-substackOrange text-white text-[10px] font-bold flex items-center justify-center leading-none"
+                            ></span>
+                        </button>
+                    </div>
+                    <div class="relative group" id="headerUserDropdownWrap">
+                        <div class="flex items-center space-x-2 cursor-pointer py-1" onclick="event.stopPropagation(); document.getElementById('notifDropdownPopover')?.classList.add('hidden'); document.getElementById('headerUserDropdown')?.classList.toggle('hidden')">
                             <img src="${user.avatar_url || 'https://i.pravatar.cc/150'}" alt="${Layout.escapeHtml(user.display_name)}" class="w-7 h-7 rounded-full object-cover border border-borderDark">
                             <span class="text-xs text-white font-medium hidden sm:inline max-w-[100px] truncate">${Layout.escapeHtml(user.display_name)}</span>
                             <i class="fa-solid fa-chevron-down text-[10px] text-gray-400"></i>
@@ -636,6 +750,9 @@ window.Layout = (function () {
             </div>
         `;
         if (I18n.isReady()) I18n.applyI18n(el);
+        if (role !== 'guest' && user && window.NotificationsUI?.refreshBadge) {
+            window.NotificationsUI.refreshBadge();
+        }
     }
 
     function openLangDropdown() {
@@ -699,7 +816,6 @@ window.Layout = (function () {
         if (window.I18n) window.I18n.applyI18n();
     }
 
-    // Render Sidebar chính
     function renderSidebar(activeNav = 'home', targetId = 'appSidebar') {
         const el = document.getElementById(targetId);
         if (!el) return;
@@ -776,7 +892,6 @@ window.Layout = (function () {
         if (I18n.isReady()) I18n.applyI18n(el);
     }
 
-    // Render Admin Sidebar
     function renderAdminSidebar(activeNav = 'review', targetId = 'adminSidebar') {
         const el = document.getElementById(targetId);
         if (!el) return;
@@ -853,7 +968,6 @@ window.Layout = (function () {
         if (I18n.isReady()) I18n.applyI18n(el);
     }
 
-    // Render Mobile Bottom Nav
     function renderBottomNav(activeNav = 'home', targetId = 'appBottomNav') {
         const el = document.getElementById(targetId);
         if (!el) return;
@@ -929,6 +1043,10 @@ window.Layout = (function () {
             if (wrap && !wrap.contains(e.target)) {
                 closeLangDropdown(false);
             }
+            const userWrap = document.getElementById('headerUserDropdownWrap');
+            if (userWrap && !userWrap.contains(e.target)) {
+                document.getElementById('headerUserDropdown')?.classList.add('hidden');
+            }
         });
 
         document.addEventListener('keydown', (e) => {
@@ -936,6 +1054,8 @@ window.Layout = (function () {
                 closeAuthModal();
                 const confirmModal = document.getElementById('globalConfirmModal');
                 if (confirmModal) confirmModal.classList.add('hidden');
+                document.getElementById('notifDropdownPopover')?.classList.add('hidden');
+                document.getElementById('headerUserDropdown')?.classList.add('hidden');
                 closeLangDropdown(true);
             }
 

@@ -12,6 +12,9 @@ import { AdminModule } from './admin/admin.module';
 import { PostsModule } from './posts/posts.module';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
+import { FollowsModule } from './follows/follows.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -35,6 +38,9 @@ import { UsersService } from './users/users.service';
     TranslationsModule,
     AdminModule,
     PostsModule,
+    FollowsModule,
+    NotificationsModule,
+    ReportsModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

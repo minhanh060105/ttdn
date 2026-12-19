@@ -55,19 +55,19 @@
 
             <!-- Tab lọc theo 4 trạng thái: Tất cả / Đã đăng (published) / Chờ duyệt (pending) / Bản nháp (draft) / Bị từ chối (rejected) -->
             <div class="flex space-x-2 border-b border-borderDark pb-2 overflow-x-auto text-xs font-semibold">
-                <button onclick="filterStatus('all')" id="tab-all" class="px-3.5 py-2 rounded-xl bg-substackOrange text-white transition">
+                <button type="button" onclick="filterStatus('all')" id="tab-all" class="px-3.5 py-2 rounded-xl bg-substackOrange text-white transition">
                     Tất cả (<span id="count-all">0</span>)
                 </button>
-                <button onclick="filterStatus('published')" id="tab-published" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
+                <button type="button" onclick="filterStatus('published')" id="tab-published" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
                     Đã đăng (<span id="count-published">0</span>)
                 </button>
-                <button onclick="filterStatus('pending')" id="tab-pending" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
+                <button type="button" onclick="filterStatus('pending')" id="tab-pending" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
                     Chờ duyệt (<span id="count-pending">0</span>)
                 </button>
-                <button onclick="filterStatus('draft')" id="tab-draft" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
+                <button type="button" onclick="filterStatus('draft')" id="tab-draft" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
                     Bản nháp (<span id="count-draft">0</span>)
                 </button>
-                <button onclick="filterStatus('rejected')" id="tab-rejected" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
+                <button type="button" onclick="filterStatus('rejected')" id="tab-rejected" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
                     Bị từ chối (<span id="count-rejected">0</span>)
                 </button>
             </div>
@@ -87,23 +87,42 @@
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
+    <script src="../assets/js/posts-api.js"></script>
 
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
         let currentStatusFilter = 'all';
         let myPostsList = [];
+        let isLoadingPosts = false;
+        let loadErrorMessage = '';
+        let loadedFromApi = false;
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                await window.Layout.syncSession({ rerender: false });
+            }
             Layout.renderHeader('appHeader');
             Layout.renderSidebar('my-posts', 'appSidebar');
             Layout.renderBottomNav('', 'appBottomNav');
 
-            fetchAndRenderMyPosts();
+            await fetchAndRenderMyPosts();
 
             window.addEventListener('demoStateChanged', () => {
-                fetchAndRenderMyPosts();
+                renderPostCards();
             });
         });
+
+        function buildAuthHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            const token = localStorage.getItem('auth_token') || '';
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const user = (window.Layout && typeof window.Layout.getCurrentUser === 'function')
+                ? window.Layout.getCurrentUser()
+                : JSON.parse(localStorage.getItem('auth_user') || 'null');
+            if (user?.id != null) headers['x-user-id'] = String(user.id);
+            if (user?.role) headers['x-user-role'] = String(user.role).toLowerCase();
+            return headers;
+        }
 
         function filterStatus(status) {
             currentStatusFilter = status;
@@ -120,66 +139,88 @@
             renderPostCards();
         }
 
-        // ƯU TIÊN LẤY TỪ MYSQL -> FALLBACK SANG MOCKDATA
+        // ƯU TIÊN LẤY TỪ /api/posts/mine (MYSQL)
         async function fetchAndRenderMyPosts() {
-            const container = document.getElementById('myPostsListContainer');
-            const currentUser = Layout.getCurrentUser();
-            const authorId = currentUser && currentUser.id ? Number(currentUser.id) : 2;
-
-            container.innerHTML = Array(3).fill(0).map(() => `
-                <div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse">
-                    <div class="w-2/3 h-5 bg-borderDark rounded"></div>
-                    <div class="w-full h-10 bg-borderDark rounded"></div>
-                </div>
-            `).join('');
+            isLoadingPosts = true;
+            loadErrorMessage = '';
+            loadedFromApi = false;
+            renderPostCards();
 
             try {
-                // 1. Gọi API lấy bài viết từ MySQL
-                const res = await fetch(`${API_BASE_URL}/posts?author_id=${authorId}`, {
-                    cache: 'no-store',
-                    signal: AbortSignal.timeout(3500)
-                });
-                const result = await res.json();
+                const result = window.PostsApi && typeof window.PostsApi.getMine === 'function'
+                    ? await window.PostsApi.getMine()
+                    : await (async () => {
+                        const res = await fetch(`${API_BASE_URL}/posts/mine`, {
+                            cache: 'no-store',
+                            headers: buildAuthHeaders(),
+                            signal: AbortSignal.timeout(4000)
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || data.success === false) {
+                            throw new Error(data.message || `HTTP ${res.status}`);
+                        }
+                        return data;
+                    })();
 
-                if (res.ok && result.success && Array.isArray(result.data)) {
+                if (Array.isArray(result?.data)) {
                     myPostsList = result.data;
+                    loadedFromApi = true;
+                    isLoadingPosts = false;
                     renderPostCards();
                     return;
                 }
+                throw new Error('Dữ liệu /api/posts/mine không hợp lệ.');
             } catch (err) {
-                console.warn('API backend offline hoặc lỗi, fallback MockData:', err);
-            }
+                console.warn('API /api/posts/mine lỗi:', err);
+                isLoadingPosts = false;
+                loadErrorMessage = err?.message || 'Không thể tải danh sách bài viết từ MySQL.';
 
-            // 2. Fallback sang MockData
-            const role = Layout.getDemoRole();
-            myPostsList = (MockData.posts || []).filter(p => (p.author_id == authorId || role === 'admin') && !p.deleted_at);
-            renderPostCards();
+                // Chỉ fallback MockData nếu chưa có phiên đăng nhập thật
+                const currentUser = Layout.getCurrentUser();
+                if (!currentUser?.id && window.MockData?.posts) {
+                    myPostsList = (MockData.posts || []).filter(p => !p.deleted_at);
+                } else {
+                    myPostsList = [];
+                }
+                renderPostCards();
+            }
         }
 
         function renderPostCards() {
             const state = Layout.getDemoState();
             const container = document.getElementById('myPostsListContainer');
 
-            if (state === 'error') {
+            if (isLoadingPosts) {
+                container.innerHTML = Array(3).fill(0).map(() => `
+                    <div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse">
+                        <div class="w-2/3 h-5 bg-borderDark rounded"></div>
+                        <div class="w-full h-10 bg-borderDark rounded"></div>
+                    </div>
+                `).join('');
+                return;
+            }
+
+            // Cập nhật số đếm trên tab từ toàn bộ bài của user
+            const allPosts = [...myPostsList];
+            document.getElementById('count-all').textContent = allPosts.length;
+            document.getElementById('count-published').textContent = allPosts.filter(p => p.status === 'published').length;
+            document.getElementById('count-pending').textContent = allPosts.filter(p => p.status === 'pending').length;
+            document.getElementById('count-draft').textContent = allPosts.filter(p => p.status === 'draft').length;
+            document.getElementById('count-rejected').textContent = allPosts.filter(p => p.status === 'rejected').length;
+
+            if (state === 'error' || (!loadedFromApi && loadErrorMessage)) {
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
                         <h3 class="text-sm font-bold text-white">Lỗi kết nối dữ liệu bài viết</h3>
-                        <p class="text-xs text-gray-400">Không thể tải danh sách bài viết của bạn. Vui lòng thử lại.</p>
-                        <button onclick="fetchAndRenderMyPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(loadErrorMessage || 'Không thể tải danh sách bài viết của bạn. Vui lòng thử lại.')}</p>
+                        <button type="button" onclick="fetchAndRenderMyPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
                     </div>
                 `;
                 return;
             }
 
-            let posts = [...myPostsList];
-
-            // Cập nhật số đếm trên tab
-            document.getElementById('count-all').textContent = posts.length;
-            document.getElementById('count-published').textContent = posts.filter(p => p.status === 'published').length;
-            document.getElementById('count-pending').textContent = posts.filter(p => p.status === 'pending').length;
-            document.getElementById('count-draft').textContent = posts.filter(p => p.status === 'draft').length;
-            document.getElementById('count-rejected').textContent = posts.filter(p => p.status === 'rejected').length;
+            let posts = allPosts;
 
             if (state === 'empty') posts = [];
 
@@ -211,7 +252,9 @@
                     rejected: '<span class="px-2.5 py-1 bg-rose-950/60 border border-rose-500/40 text-rose-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-ban"></i><span>BỊ TỪ CHỐI</span></span>'
                 };
 
-                const snippet = (post.content || '').replace(/<[^>]*>?/gm, '');
+                const rawContent = post.content ?? post.content_html ?? '';
+                const snippet = String(rawContent).replace(/<[^>]*>?/gm, '');
+                const rejectReason = post.reject_reason ?? post.rejection_reason ?? '';
 
                 return `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 hover:border-gray-600 transition" id="post-row-${post.id}">
@@ -232,7 +275,7 @@
                                     <i class="fa-regular fa-pen-to-square mr-1"></i> Sửa
                                 </a>
 
-                                <button onclick="deleteMyPost('${post.id}')" class="px-3 py-1.5 bg-cardBg hover:bg-red-950/60 text-gray-400 hover:text-red-400 rounded-lg border border-borderDark transition" title="Xóa bài viết">
+                                <button type="button" onclick="deleteMyPost('${post.id}')" class="px-3 py-1.5 bg-cardBg hover:bg-red-950/60 text-gray-400 hover:text-red-400 rounded-lg border border-borderDark transition" title="Xóa bài viết">
                                     <i class="fa-regular fa-trash-can mr-1"></i> Xóa
                                 </button>
                             </div>
@@ -241,7 +284,7 @@
                         <!-- Tiêu đề & nội dung trích -->
                         <div>
                             <h2 class="text-base sm:text-lg font-bold text-white hover:text-substackOrange transition">
-                                <a href="post-editor.html?id=${post.id}">${Layout.escapeHtml(post.title)}</a>
+                                <a href="post-editor.html?id=${post.id}">${Layout.escapeHtml(post.title || post.slug || '')}</a>
                             </h2>
                             <p class="text-xs text-gray-400 line-clamp-2 mt-1 leading-relaxed">
                                 ${Layout.escapeHtml(snippet)}
@@ -255,7 +298,7 @@
                                     <i class="fa-solid fa-circle-exclamation text-rose-400"></i>
                                     <span>Lý do Ban quản trị từ chối phê duyệt:</span>
                                 </div>
-                                <p class="text-gray-300 leading-relaxed italic">${Layout.escapeHtml(post.reject_reason || 'Nội dung chưa đáp ứng tiêu chuẩn cộng đồng.')}</p>
+                                <p class="text-gray-300 leading-relaxed italic">${Layout.escapeHtml(rejectReason || 'Nội dung chưa đáp ứng tiêu chuẩn cộng đồng.')}</p>
                                 <div class="pt-1">
                                     <a href="post-editor.html?id=${post.id}&resubmit=true" class="inline-flex items-center space-x-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-1.5 rounded-lg text-xs shadow transition">
                                         <i class="fa-solid fa-rotate-right"></i>
@@ -266,7 +309,7 @@
                         ` : ''}
 
                         <div class="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-borderDark">
-                            <span>Slug: <code class="text-gray-400">/${Layout.escapeHtml(post.slug)}</code></span>
+                            <span>Slug: <code class="text-gray-400">/${Layout.escapeHtml(post.slug || '')}</code></span>
                             ${post.status === 'published' ? `
                                 <span><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(post.views_count || 0)} lượt xem</span>
                             ` : ''}
@@ -281,10 +324,28 @@
                 title: 'Xóa bài viết',
                 message: 'Bạn có chắc chắn muốn xóa bài viết này không? Hành động này sẽ loại bỏ bài viết khỏi hệ thống.',
                 confirmText: 'Xác nhận xóa',
-                onConfirm: () => {
-                    myPostsList = myPostsList.filter(p => p.id.toString() !== postId.toString());
-                    Layout.showToast('Đã xóa bài viết thành công!', 'success');
-                    renderPostCards();
+                onConfirm: async () => {
+                    try {
+                        if (loadedFromApi) {
+                            if (window.PostsApi && typeof window.PostsApi.deletePost === 'function') {
+                                await window.PostsApi.deletePost(postId);
+                            } else {
+                                const res = await fetch(`${API_BASE_URL}/posts/${encodeURIComponent(postId)}`, {
+                                    method: 'DELETE',
+                                    headers: buildAuthHeaders()
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (!res.ok || data.success === false) {
+                                    throw new Error(data.message || `HTTP ${res.status}`);
+                                }
+                            }
+                        }
+                        myPostsList = myPostsList.filter(p => String(p.id) !== String(postId));
+                        Layout.showToast('Đã xóa bài viết thành công!', 'success');
+                        renderPostCards();
+                    } catch (err) {
+                        Layout.showToast(err?.message || 'Không thể xóa bài viết.', 'error');
+                    }
                 }
             });
         }
