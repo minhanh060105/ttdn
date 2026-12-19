@@ -16,15 +16,33 @@ export class Post {
   @Column({ type: 'bigint' })
   author_id: string;
 
-  @Column({ type: 'text' })
+  @Column({ type: 'bigint' })
+  publication_id: string;
+
+  @Column({ type: 'int', nullable: true })
+  category_id: number | null;
+
+  @Column({ type: 'int' })
+  language_id: number;
+
+  @Column({ type: 'varchar', length: 255 })
+  title: string;
+
+  @Column({ type: 'varchar', length: 255 })
   slug: string;
 
-  @Column({ type: 'varchar', length: 35 })
+  @Column({ type: 'varchar', length: 35, default: 'vi' })
   original_language: string;
 
+  @Column({ type: 'longtext' })
+  content: string;
+
+  @Column({ type: 'longtext', nullable: true })
+  thumbnail_url: string | null;
+
   @Column({
-    type: 'enum',
-    enum: ['draft', 'pending', 'published', 'rejected'],
+    type: 'varchar',
+    length: 20,
     default: 'draft',
   })
   status: PostStatus;
@@ -32,21 +50,18 @@ export class Post {
   @Column({ type: 'bigint', nullable: true })
   reviewed_by: string | null;
 
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   reviewed_at: Date | null;
 
-  @Column({ type: 'text', nullable: true })
-  rejection_reason: string | null;
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  reject_reason: string | null;
 
-  @Column({ type: 'datetime', nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   published_at: Date | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamp' })
   created_at: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamp' })
   updated_at: Date;
-
-  @Column({ type: 'datetime', nullable: true })
-  deleted_at: Date | null;
 }

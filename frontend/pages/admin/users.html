@@ -46,6 +46,10 @@
                     </h1>
                     <p class="text-xs text-gray-400 mt-1" data-i18n="admin.users_subtitle">Danh sách thành viên, phân quyền vai trò và thực thi các biện pháp kỷ luật khóa tài khoản.</p>
                 </div>
+                <button type="button" onclick="fetchUsersFromApi(false)" class="bg-cardBg hover:bg-borderDark border border-borderDark text-gray-200 text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center space-x-2 w-max">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>Làm mới</span>
+                </button>
             </div>
 
             <!-- Thanh Tìm Kiếm & Bộ Lọc -->
@@ -128,7 +132,7 @@
 
                 <div class="flex justify-end space-x-2 pt-2 border-t border-borderDark">
                     <button type="button" onclick="closeBanModal()" class="px-4 py-2 bg-cardBg text-gray-300 text-xs rounded-xl hover:bg-borderDark" data-i18n="common.cancel">Hủy</button>
-                    <button type="submit" class="px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl shadow" data-i18n="admin.confirm_ban">Xác nhận Ban</button>
+                    <button type="submit" id="confirmBanBtn" class="px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl shadow" data-i18n="admin.confirm_ban">Xác nhận Ban</button>
                 </div>
             </form>
         </div>
@@ -142,11 +146,18 @@
     <script src="../../assets/js/layout.js"></script>
 
     <script>
+        const API_BASE_URL = 'http://localhost:3000/api';
+        let usersList = [];
+        let loadedFromApi = false;
+        let isLoadingUsers = false;
         let targetUserIdForBan = null;
         let banUserValidator = null;
 
         document.addEventListener('DOMContentLoaded', () => {
-            I18n.ready(() => {
+            I18n.ready(async () => {
+                if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                    await window.Layout.syncSession({ rerender: false });
+                }
                 Layout.renderHeader('appHeader');
                 Layout.renderAdminSidebar('users', 'adminSidebar');
 
@@ -167,13 +178,78 @@
                     onSubmit: (values) => confirmBanUser(values)
                 });
 
-                renderUsersTable();
+                await fetchUsersFromApi(true);
 
                 window.addEventListener('demoStateChanged', () => {
                     renderUsersTable(false);
                 });
             });
         });
+
+        function buildAdminHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            const token = localStorage.getItem('auth_token') || '';
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const user = (window.Layout && typeof window.Layout.getCurrentUser === 'function')
+                ? window.Layout.getCurrentUser()
+                : JSON.parse(localStorage.getItem('auth_user') || 'null');
+            if (user?.id != null) headers['x-user-id'] = String(user.id);
+            if (user?.role) headers['x-user-role'] = String(user.role).toLowerCase();
+            return headers;
+        }
+
+        function normalizeUser(u) {
+            const bannedAt = u.banned_at || null;
+            const isActive = typeof u.is_active === 'boolean' ? u.is_active : !bannedAt;
+            return {
+                ...u,
+                id: String(u.id),
+                role_id: Number(u.role_id || 3),
+                display_name: u.display_name || u.handle || `User #${u.id}`,
+                handle: u.handle || 'user',
+                email: u.email || '',
+                avatar_url: u.avatar_url || 'https://i.pravatar.cc/150?img=12',
+                banned_at: bannedAt,
+                ban_reason: u.ban_reason || null,
+                is_active: isActive,
+                created_at: u.created_at || new Date().toISOString()
+            };
+        }
+
+        async function fetchUsersFromApi(resetPage = true) {
+            isLoadingUsers = true;
+            loadedFromApi = false;
+            renderUsersTable(resetPage);
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/admin/users`, {
+                    cache: 'no-store',
+                    headers: buildAdminHeaders(),
+                    signal: AbortSignal.timeout(4000)
+                });
+                const result = await res.json().catch(() => ({}));
+                const rawList = Array.isArray(result?.users)
+                    ? result.users
+                    : (Array.isArray(result?.data) ? result.data : null);
+
+                if (res.ok && rawList) {
+                    usersList = rawList.map(normalizeUser);
+                    loadedFromApi = true;
+                    isLoadingUsers = false;
+                    renderUsersTable(resetPage);
+                    return;
+                }
+                throw new Error(result?.message || `HTTP ${res.status}`);
+            } catch (err) {
+                console.warn('API /api/admin/users lỗi, fallback MockData:', err);
+                usersList = (MockData.users || []).map(normalizeUser);
+                isLoadingUsers = false;
+                renderUsersTable(resetPage);
+                if (window.Layout && typeof Layout.showToast === 'function') {
+                    Layout.showToast('Không tải được danh sách từ MySQL, đang dùng dữ liệu tạm.', 'warning');
+                }
+            }
+        }
 
         function resetPageInUrl() {
             const url = new URL(window.location.href);
@@ -196,7 +272,7 @@
             if (resetPage) resetPageInUrl();
 
             // 1. Loading
-            if (state === 'loading') {
+            if (isLoadingUsers || state === 'loading') {
                 paginationBar.innerHTML = '';
                 tbody.innerHTML = Array(3).fill(0).map(() => `
                     <tr><td colspan="6" class="p-4 text-center"><div class="h-6 bg-borderDark/40 rounded animate-pulse w-full"></div></td></tr>
@@ -211,7 +287,7 @@
                 return;
             }
 
-            let users = [...MockData.users];
+            let users = [...usersList];
 
             // 3. Demo Empty
             if (state === 'empty') users = [];
@@ -257,7 +333,7 @@
                 syncUrl: true,
                 onPageChange: (pagedUsers) => {
                     tbody.innerHTML = pagedUsers.map(user => {
-                        const isSelf = currentUser && currentUser.id === user.id;
+                        const isSelf = currentUser && String(currentUser.id) === String(user.id);
                         const statusBadge = user.is_active
                             ? `<span class="px-2 py-0.5 bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 font-bold rounded">${Layout.escapeHtml(I18n.t('admin.status_active_badge'))}</span>`
                             : `<span class="px-2 py-0.5 bg-red-950/60 border border-red-500/40 text-red-400 font-bold rounded">${Layout.escapeHtml(I18n.t('admin.status_banned_badge'))}</span>`;
@@ -292,11 +368,11 @@
                                     ${isSelf ? `
                                         <span class="text-gray-500 text-[11px] italic">${Layout.escapeHtml(I18n.t('admin.cannot_self_ban'))}</span>
                                     ` : (user.is_active ? `
-                                        <button onclick="openBanModal(${user.id})" class="px-3 py-1.5 bg-cardBg hover:bg-red-950/60 text-gray-300 hover:text-red-400 border border-borderDark rounded-xl transition font-medium">
+                                        <button type="button" onclick="openBanModal('${Layout.escapeHtml(user.id)}')" class="px-3 py-1.5 bg-cardBg hover:bg-red-950/60 text-gray-300 hover:text-red-400 border border-borderDark rounded-xl transition font-medium">
                                             <i class="fa-solid fa-ban mr-1"></i> ${Layout.escapeHtml(I18n.t('admin.ban_user'))}
                                         </button>
                                     ` : `
-                                        <button onclick="unbanUser(${user.id})" class="px-3 py-1.5 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 rounded-xl transition font-medium">
+                                        <button type="button" onclick="unbanUser('${Layout.escapeHtml(user.id)}')" class="px-3 py-1.5 bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 rounded-xl transition font-medium">
                                             <i class="fa-solid fa-lock-open mr-1"></i> ${Layout.escapeHtml(I18n.t('admin.unban'))}
                                         </button>
                                     `)}
@@ -309,8 +385,8 @@
         }
 
         function openBanModal(userId) {
-            targetUserIdForBan = userId;
-            const user = MockData.users.find(u => u.id === userId);
+            targetUserIdForBan = String(userId);
+            const user = usersList.find(u => String(u.id) === targetUserIdForBan);
             if (!user) return;
 
             document.getElementById('banUserForm').reset();
@@ -327,10 +403,31 @@
             targetUserIdForBan = null;
         }
 
-        function confirmBanUser(values) {
+        async function callBanApi(userId, action, reason = '') {
+            const res = await fetch(`${API_BASE_URL}/admin/users/${encodeURIComponent(userId)}/ban`, {
+                method: 'PATCH',
+                headers: buildAdminHeaders(),
+                body: JSON.stringify({ action, reason })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.success === false) {
+                throw new Error(data.message || `HTTP ${res.status}`);
+            }
+            return data;
+        }
+
+        async function confirmBanUser(values) {
             const reason = (values.banReason || '').trim();
-            const user = MockData.users.find(u => u.id === targetUserIdForBan);
-            if (user) {
+            const user = usersList.find(u => String(u.id) === String(targetUserIdForBan));
+            if (!user) return;
+
+            const btn = document.getElementById('confirmBanBtn');
+            if (btn) btn.disabled = true;
+
+            try {
+                if (loadedFromApi) {
+                    await callBanApi(user.id, 'ban', reason);
+                }
                 user.is_active = false;
                 user.ban_reason = reason;
                 user.banned_at = new Date().toISOString();
@@ -338,11 +435,15 @@
                 closeBanModal();
                 Layout.showToast(I18n.t('admin.ban_success', { handle: user.handle }), 'success');
                 renderUsersTable(false);
+            } catch (err) {
+                Layout.showToast(err?.message || 'Lỗi khóa tài khoản.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
         function unbanUser(userId) {
-            const user = MockData.users.find(u => u.id === userId);
+            const user = usersList.find(u => String(u.id) === String(userId));
             if (!user) return;
 
             Layout.showConfirmModal({
@@ -350,12 +451,19 @@
                 message: I18n.t('admin.unban_message', { name: user.display_name, handle: user.handle }),
                 confirmText: I18n.t('admin.unban_confirm'),
                 confirmClass: 'bg-emerald-600 hover:bg-emerald-700',
-                onConfirm: () => {
-                    user.is_active = true;
-                    user.ban_reason = null;
-                    user.banned_at = null;
-                    Layout.showToast(I18n.t('admin.unban_success', { handle: user.handle }), 'success');
-                    renderUsersTable(false);
+                onConfirm: async () => {
+                    try {
+                        if (loadedFromApi) {
+                            await callBanApi(user.id, 'unban');
+                        }
+                        user.is_active = true;
+                        user.ban_reason = null;
+                        user.banned_at = null;
+                        Layout.showToast(I18n.t('admin.unban_success', { handle: user.handle }), 'success');
+                        renderUsersTable(false);
+                    } catch (err) {
+                        Layout.showToast(err?.message || 'Lỗi mở khóa tài khoản.', 'error');
+                    }
                 }
             });
         }

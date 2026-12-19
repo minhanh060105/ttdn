@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { User } from '../entities/user.entity';
 import { Post, PostStatus } from '../entities/post.entity';
 import { Language } from '../entities/language.entity';
@@ -18,7 +18,6 @@ export class AdminService {
 
   async listUsers() {
     const users = await this.userRepo.find({
-      where: { deleted_at: IsNull() },
       select: [
         'id',
         'role_id',
@@ -37,7 +36,7 @@ export class AdminService {
   }
 
   async toggleBan(userId: string, action: 'ban' | 'unban', reason?: string) {
-    const user = await this.userRepo.findOne({ where: { id: userId, deleted_at: IsNull() } });
+    const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('Không tìm thấy người dùng.');
 
     if (action === 'ban') {
@@ -57,7 +56,7 @@ export class AdminService {
 
   async listPendingPosts() {
     const posts = await this.postRepo.find({
-      where: { status: 'pending', deleted_at: IsNull() },
+      where: { status: 'pending' },
       order: { created_at: 'DESC' },
     });
     return { success: true, posts };
@@ -69,18 +68,23 @@ export class AdminService {
     adminId?: string,
     rejectionReason?: string,
   ) {
-    const post = await this.postRepo.findOne({ where: { id: postId, deleted_at: IsNull() } });
+    const post = await this.postRepo.findOne({ where: { id: postId } });
     if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
 
     post.status = status;
     post.reviewed_by = adminId || null;
     post.reviewed_at = new Date();
-    post.rejection_reason =
-      status === 'rejected' ? rejectionReason?.trim() || 'Không đạt chuẩn kiểm duyệt' : null;
+    post.reject_reason =
+      status === 'rejected'
+        ? rejectionReason?.trim() || 'Không đạt chuẩn kiểm duyệt'
+        : null;
     if (status === 'published') post.published_at = new Date();
 
     await this.postRepo.save(post);
-    return { success: true, message: `Bài viết chuyển sang trạng thái "${status}".` };
+    return {
+      success: true,
+      message: `Bài viết chuyển sang trạng thái "${status}".`,
+    };
   }
 
   async listLanguages() {

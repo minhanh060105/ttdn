@@ -51,11 +51,11 @@
                 </div>
 
                 <div class="flex items-center space-x-2.5">
-                    <button onclick="savePost('draft')" class="bg-cardBg hover:bg-borderDark border border-borderDark text-gray-200 text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-1.5">
+                    <button type="button" onclick="savePost('draft')" class="bg-cardBg hover:bg-borderDark border border-borderDark text-gray-200 text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-1.5">
                         <i class="fa-regular fa-floppy-disk"></i>
                         <span>Lưu nháp</span>
                     </button>
-                    <button onclick="savePost('pending')" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition shadow flex items-center space-x-1.5">
+                    <button type="button" onclick="savePost('pending')" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition shadow flex items-center space-x-1.5">
                         <i class="fa-solid fa-paper-plane"></i>
                         <span id="submitReviewBtnText">Gửi duyệt bài</span>
                     </button>
@@ -189,17 +189,21 @@
     <!-- Bottom Nav Mobile -->
     <nav id="appBottomNav"></nav>
 
-    <!-- Script & Mock Data -->
+    <!-- Scripts -->
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
+    <script src="../assets/js/posts-api.js"></script>
 
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
         let editingPostId = null;
         let selectedTagIds = [];
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                await window.Layout.syncSession({ rerender: false });
+            }
             Layout.renderHeader('appHeader');
             Layout.renderSidebar('my-posts', 'appSidebar');
             Layout.renderBottomNav('create', 'appBottomNav');
@@ -209,7 +213,6 @@
             checkEditMode();
         });
 
-        // Xử lý xem trước ảnh bìa theo URL
         function handleCoverUrlChange(url) {
             const previewBox = document.getElementById('coverImagePreviewBox');
             const previewImg = document.getElementById('coverImagePreviewImg');
@@ -217,23 +220,17 @@
 
             if (cleanUrl) {
                 previewImg.src = cleanUrl;
-                previewImg.onload = () => {
-                    previewBox.classList.remove('hidden');
-                };
-                previewImg.onerror = () => {
-                    previewBox.classList.add('hidden');
-                };
+                previewImg.onload = () => previewBox.classList.remove('hidden');
+                previewImg.onerror = () => previewBox.classList.add('hidden');
             } else {
                 previewBox.classList.add('hidden');
             }
         }
 
-        // Xử lý chọn tệp ảnh bìa từ máy tính
         function handleCoverFileSelected(event) {
             const file = event.target.files?.[0];
             if (!file) return;
 
-            // Kiểm tra dung lượng (giới hạn 3MB)
             if (file.size > 3 * 1024 * 1024) {
                 Layout.showToast('Vui lòng chọn ảnh có kích thước dưới 3MB.', 'warning');
                 return;
@@ -253,7 +250,6 @@
             reader.readAsDataURL(file);
         }
 
-        // Xóa ảnh bìa
         function removeCoverImage() {
             document.getElementById('postThumbnail').value = '';
             document.getElementById('coverFileInput').value = '';
@@ -263,7 +259,7 @@
 
         function renderLanguages() {
             const select = document.getElementById('postLanguageSelect');
-            if (!select || !MockData.languages) return;
+            if (!select || !window.MockData?.languages) return;
             select.innerHTML = MockData.languages
                 .filter(l => l.is_active)
                 .map(l => `<option value="${l.id}">${l.name} (${l.code.toUpperCase()})</option>`)
@@ -272,7 +268,7 @@
 
         function renderTagCheckboxes() {
             const container = document.getElementById('editorTagCheckboxes');
-            if (!container || !MockData.tags) return;
+            if (!container || !window.MockData?.tags) return;
             container.innerHTML = MockData.tags.map(t => `
                 <label class="flex items-center space-x-1.5 px-3 py-1.5 bg-cardBg border border-borderDark rounded-xl cursor-pointer hover:border-substackOrange transition">
                     <input type="checkbox" value="${t.id}" onchange="handleTagToggle(${t.id}, this.checked)" class="rounded text-substackOrange bg-darkBg border-borderDark">
@@ -292,55 +288,58 @@
         async function checkEditMode() {
             const urlParams = new URLSearchParams(window.location.search);
             const idParam = urlParams.get('id');
+            if (!idParam) return;
 
-            if (idParam) {
-                editingPostId = idParam;
-                let post = null;
+            editingPostId = idParam;
+            let post = null;
 
-                // 1. Nạp bài viết từ MySQL
+            if (window.PostsApi && typeof window.PostsApi.getMine === 'function') {
                 try {
-                    const res = await fetch(`${API_BASE_URL}/posts`);
-                    const result = await res.json();
-                    if (result.success && Array.isArray(result.data)) {
-                        post = result.data.find(p => p.id.toString() === idParam.toString());
+                    const res = await window.PostsApi.getMine();
+                    if (res.success && Array.isArray(res.data)) {
+                        post = res.data.find(p => String(p.id) === String(idParam));
                     }
                 } catch (e) {
-                    console.warn('API /api/posts offline, fallback sang MockData:', e);
+                    console.warn('Không tải được bài viết từ /api/posts/mine:', e);
                 }
+            }
 
-                // 2. Fallback sang MockData
-                if (!post) {
-                    post = MockData.posts.find(p => p.id == idParam);
-                }
+            if (!post && window.MockData?.posts) {
+                post = MockData.posts.find(p => String(p.id) === String(idParam));
+            }
 
-                if (post) {
-                    document.getElementById('editorPageTitle').textContent = `Chỉnh sửa: ${post.title}`;
-                    document.getElementById('editorStatusSubtitle').innerHTML = `Trạng thái: <span class="uppercase font-bold text-substackOrange">${post.status}</span>`;
-                    document.getElementById('postTitle').value = post.title;
-                    document.getElementById('postSlug').value = post.slug;
-                    document.getElementById('postContent').value = post.content;
-                    if (post.language_id) document.getElementById('postLanguageSelect').value = post.language_id;
-                    if (post.group_id) document.getElementById('postGroupSelect').value = post.group_id;
+            if (!post) return;
 
-                    if (post.thumbnail_url) {
-                        document.getElementById('postThumbnail').value = post.thumbnail_url;
-                        handleCoverUrlChange(post.thumbnail_url);
-                    }
+            document.getElementById('editorPageTitle').textContent = `Chỉnh sửa: ${post.title}`;
+            document.getElementById('editorStatusSubtitle').innerHTML = `Trạng thái: <span class="uppercase font-bold text-substackOrange">${post.status}</span>`;
+            document.getElementById('postTitle').value = post.title || '';
+            document.getElementById('postSlug').value = post.slug || '';
+            document.getElementById('postContent').value = post.content_html ?? post.content ?? '';
+            if (post.language_id) document.getElementById('postLanguageSelect').value = post.language_id;
+            if (post.category_id) {
+                const mapGroup = { 1: '101', 2: '102', 5: '103', 6: '104' };
+                document.getElementById('postGroupSelect').value = post.group_id || mapGroup[Number(post.category_id)] || '104';
+            }
 
-                    // Nạp tags
-                    const currentTags = (MockData.post_tags || []).filter(pt => pt.post_id == post.id).map(pt => pt.tag_id);
-                    selectedTagIds = [...currentTags];
-                    document.querySelectorAll('#editorTagCheckboxes input').forEach(cb => {
-                        cb.checked = selectedTagIds.includes(parseInt(cb.value, 10));
-                    });
+            const cover = post.cover_image ?? post.thumbnail_url ?? '';
+            if (cover) {
+                document.getElementById('postThumbnail').value = cover;
+                handleCoverUrlChange(cover);
+            }
 
-                    // Kiểm tra rejected
-                    if (post.status === 'rejected') {
-                        document.getElementById('rejectedReasonBanner').classList.remove('hidden');
-                        document.getElementById('rejectedReasonText').textContent = post.reject_reason || 'Vi phạm tiêu chuẩn cộng đồng.';
-                        document.getElementById('submitReviewBtnText').textContent = 'Gửi lại kiểm duyệt';
-                    }
-                }
+            const currentTags = (window.MockData?.post_tags || [])
+                .filter(pt => String(pt.post_id) === String(post.id))
+                .map(pt => Number(pt.tag_id));
+            selectedTagIds = [...currentTags];
+            document.querySelectorAll('#editorTagCheckboxes input').forEach(cb => {
+                cb.checked = selectedTagIds.includes(parseInt(cb.value, 10));
+            });
+
+            if (post.status === 'rejected') {
+                document.getElementById('rejectedReasonBanner').classList.remove('hidden');
+                document.getElementById('rejectedReasonText').textContent =
+                    post.rejection_reason || post.reject_reason || 'Vi phạm tiêu chuẩn cộng đồng.';
+                document.getElementById('submitReviewBtnText').textContent = 'Gửi lại kiểm duyệt';
             }
         }
 
@@ -389,9 +388,11 @@
                 previewBtn.className = "px-3 py-1 rounded-md bg-substackOrange text-white font-medium transition";
                 editPane.classList.add('hidden');
                 previewPane.classList.remove('hidden');
-                
+
                 const thumbVal = document.getElementById('postThumbnail').value.trim();
-                const coverHtml = thumbVal ? `<div class="mb-4 rounded-2xl overflow-hidden aspect-video max-h-72 border border-borderDark"><img src="${thumbVal}" class="w-full h-full object-cover"></div>` : '';
+                const coverHtml = thumbVal
+                    ? `<div class="mb-4 rounded-2xl overflow-hidden aspect-video max-h-72 border border-borderDark"><img src="${thumbVal}" class="w-full h-full object-cover"></div>`
+                    : '';
                 previewPane.innerHTML = coverHtml + (document.getElementById('postContent').value || '<p class="text-gray-500 italic">Chưa có nội dung để xem trước.</p>');
             } else {
                 previewBtn.className = "px-3 py-1 rounded-md text-gray-400 hover:text-white font-medium transition";
@@ -401,117 +402,61 @@
             }
         }
 
-        // =========================================================================
-        // LOGIC LƯU BÀI VIẾT: GỌI FETCH LÊN BACKEND LƯU TRỰC TIẾP VÀO MYSQL
-        // =========================================================================
         async function savePost(newStatus) {
             const title = (document.getElementById('postTitle')?.value || '').trim();
             const slug = (document.getElementById('postSlug')?.value || '').trim();
-            const content = (document.getElementById('postContent')?.value || '').trim();
+            const contentHtml = (document.getElementById('postContent')?.value || '').trim();
             const languageId = parseInt(document.getElementById('postLanguageSelect')?.value || '1', 10);
             const groupId = parseInt(document.getElementById('postGroupSelect')?.value || '101', 10);
-            let thumbnail = (document.getElementById('postThumbnail')?.value || '').trim();
+            let coverImage = (document.getElementById('postThumbnail')?.value || '').trim();
 
             if (!title) {
                 Layout.showToast('Vui lòng nhập tiêu đề bài viết.', 'warning');
                 document.getElementById('postTitle').focus();
                 return;
             }
-            if (!content) {
+            if (!contentHtml) {
                 Layout.showToast('Vui lòng soạn nội dung bài viết.', 'warning');
                 document.getElementById('postContent').focus();
                 return;
             }
 
-            // Nếu không cung cấp ảnh bìa, tự động tạo ảnh từ seed
-            if (!thumbnail) {
-                thumbnail = `https://picsum.photos/seed/${slug || 'post'}/800/450`;
+            if (!coverImage) {
+                coverImage = `https://picsum.photos/seed/${slug || 'post'}/800/450`;
             }
 
-            // Lấy ID tác giả từ tài khoản đang đăng nhập
-            const currentUser = Layout.getCurrentUser();
-            let authorId = 2;
-            if (currentUser && currentUser.id) {
-                authorId = Number(currentUser.id);
-            }
-
-            // Map Group ID sang Category ID tương ứng
             let categoryId = 1;
-            if (groupId === 101) categoryId = 1;      // Công nghệ
-            else if (groupId === 102) categoryId = 2; // AI / Hạ tầng
-            else if (groupId === 103) categoryId = 5; // Design UI/UX
-            else categoryId = 6;                      // Văn hóa / Đời sống
+            if (groupId === 101) categoryId = 1;
+            else if (groupId === 102) categoryId = 2;
+            else if (groupId === 103) categoryId = 5;
+            else categoryId = 6;
 
             const payload = {
-                title: title,
+                title,
                 slug: slug || generateSlug(title),
-                content: content,
-                thumbnail_url: thumbnail,
+                content_html: contentHtml,
+                cover_image: coverImage,
                 language_id: languageId,
                 category_id: categoryId,
-                author_id: authorId,
-                status: newStatus // 'pending' (Gửi duyệt bài) hoặc 'draft' (Lưu nháp)
+                status: newStatus
             };
 
-            // 1. Ưu tiên gửi API lưu trực tiếp vào MySQL
             try {
-                const res = await fetch(`${API_BASE_URL}/posts`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+                const data = editingPostId
+                    ? await window.PostsApi.updatePost(editingPostId, payload)
+                    : await window.PostsApi.createPost(payload);
 
-                const data = await res.json();
-
-                if (!res.ok || !data.success) {
-                    Layout.showToast(data.message || 'Lỗi lưu bài viết vào database.', 'error');
-                    return;
-                }
-
-                const msg = newStatus === 'pending' 
-                    ? 'Đã gửi duyệt bài thành công lên MySQL!' 
+                const msg = newStatus === 'pending'
+                    ? 'Đã gửi duyệt bài thành công lên MySQL!'
                     : 'Đã lưu bản nháp thành công!';
-                Layout.showToast(msg, 'success');
+                Layout.showToast(data.message || msg, 'success');
 
                 setTimeout(() => {
                     window.location.href = 'my-posts.html';
                 }, 500);
-                return;
-
             } catch (err) {
-                console.warn('Lỗi kết nối API /api/posts, fallback sang lưu tạm MockData:', err);
+                Layout.showToast(err?.message || 'Lỗi lưu bài viết vào database.', 'error');
             }
-
-            // 2. Nhánh dự phòng MockData khi server Next.js offline
-            const newId = Date.now();
-            const newPost = {
-                id: newId,
-                author_id: authorId,
-                group_id: groupId,
-                language_id: languageId,
-                title: title,
-                slug: slug || generateSlug(title),
-                content: content,
-                thumbnail_url: thumbnail,
-                status: newStatus,
-                reviewed_by: null,
-                reviewed_at: null,
-                reject_reason: null,
-                published_at: null,
-                created_at: new Date().toISOString(),
-                deleted_at: null,
-                views_count: 0
-            };
-            MockData.posts.unshift(newPost);
-
-            selectedTagIds.forEach(tid => {
-                (MockData.post_tags = MockData.post_tags || []).push({ post_id: newId, tag_id: tid });
-            });
-
-            Layout.showToast(newStatus === 'pending' ? 'Đã gửi duyệt bài (chế độ tạm)!' : 'Đã lưu bản nháp!', 'info');
-            setTimeout(() => {
-                window.location.href = 'my-posts.html';
-            }, 500);
         }
     </script>
 </body>

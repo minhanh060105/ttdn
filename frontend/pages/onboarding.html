@@ -170,7 +170,7 @@
                 <i class="fa-solid fa-check"></i>
             </div>
             <h2 class="text-2xl font-bold text-white">Bạn đã hoàn tất!</h2>
-            <p class="text-xs text-gray-400 leading-relaxed">Chào mừng bạn gia nhập cộng đồng Substack. Các bài viết từ tác giả bạn theo dõi sẽ xuất hiện ngay tại trang chủ của bạn.</p>
+            <p class="text-xs text-gray-400 leading-relaxed">Chào mừng bạn gia nhập cộng đồng Substack. Đang chuyển bạn về trang chủ...</p>
         </div>
 
     </main>
@@ -200,12 +200,53 @@
         let selectedTopicsCount = 0;
         let uploadedAvatarBase64 = null;
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const savedEmail = sessionStorage.getItem('pending_register_email');
-            if (savedEmail) {
-                document.getElementById('userEmail').value = savedEmail;
+        function getActiveEmail() {
+            const authUser = JSON.parse(localStorage.getItem('auth_user') || 'null');
+            return (
+                sessionStorage.getItem('pending_register_email') ||
+                document.getElementById('userEmail').value ||
+                authUser?.email ||
+                ''
+            ).trim().toLowerCase();
+        }
+
+        function saveSessionAndGoHome(userObj, token) {
+            if (token) localStorage.setItem('auth_token', token);
+            if (userObj) {
+                localStorage.setItem('auth_user', JSON.stringify(userObj));
+                localStorage.setItem('registered_user', JSON.stringify(userObj));
+                if (window.Layout && typeof Layout.saveSession === 'function') {
+                    Layout.saveSession(userObj);
+                }
             }
-            updateBottomButtonState();
+            localStorage.setItem('onboarding_completed', 'true');
+            sessionStorage.removeItem('pending_register_email');
+            sessionStorage.removeItem('pending_register_password');
+            sessionStorage.removeItem('email_verified');
+            window.location.replace('./index.html');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const stepParam = params.get('step');
+            const email = getActiveEmail();
+            const authUser = JSON.parse(localStorage.getItem('auth_user') || 'null');
+
+            if (email) {
+                document.getElementById('userEmail').value = email;
+                document.getElementById('verifyEmailDisplay').textContent = email;
+            }
+            if (authUser?.display_name) document.getElementById('userName').value = authUser.display_name;
+            if (authUser?.handle) document.getElementById('userHandle').value = authUser.handle;
+            if (authUser?.bio) document.getElementById('userBio').value = authUser.bio;
+
+            if (stepParam === 'verify' && email) {
+                goToStep(1.5);
+            } else if (stepParam === 'profile' && email) {
+                goToStep(3);
+            } else {
+                updateBottomButtonState();
+            }
         });
 
         function updateBottomButtonState() {
@@ -259,7 +300,7 @@
             const emailInput = document.getElementById('userEmail');
             const errorEl = document.getElementById('emailErrorMsg');
             const btn = document.getElementById('mainContinueBtn');
-            const email = emailInput.value.trim();
+            const email = emailInput.value.trim().toLowerCase();
 
             errorEl.classList.add('hidden');
 
@@ -273,26 +314,6 @@
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Đang xác thực...';
 
             try {
-                const res = await fetch(`${API_BASE_URL}/auth/onboarding`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email }),
-                    signal: AbortSignal.timeout(2500)
-                });
-                const data = await res.json();
-
-                if (!res.ok || !data.success) {
-                    errorEl.innerHTML = (data.message || 'Email này không hợp lệ.') + 
-                        (data.isExisting ? ` <a href="login.html" class="underline text-white font-bold ml-1">Đăng nhập ngay →</a>` : '');
-                    errorEl.classList.remove('hidden');
-                    return;
-                }
-
-                sessionStorage.setItem('pending_register_email', email);
-                document.getElementById('verifyEmailDisplay').textContent = email;
-                goToStep(1.5);
-            } catch (err) {
-                console.warn('Backend API offline, chuyển thẳng tới xác thực OTP:', err);
                 sessionStorage.setItem('pending_register_email', email);
                 document.getElementById('verifyEmailDisplay').textContent = email;
                 goToStep(1.5);
@@ -304,12 +325,12 @@
         async function processStepVerifyOtp() {
             const otp = document.getElementById('emailOtpInput').value.trim();
             const errEl = document.getElementById('otpErrorMsg');
-            const email = sessionStorage.getItem('pending_register_email') || document.getElementById('userEmail').value.trim();
+            const email = getActiveEmail();
             const btn = document.getElementById('mainContinueBtn');
 
             errEl.classList.add('hidden');
 
-            if (!otp || otp.length < 6) {
+            if (!/^\d{6}$/.test(otp)) {
                 errEl.textContent = 'Vui lòng nhập đầy đủ mã xác nhận 6 số.';
                 errEl.classList.remove('hidden');
                 return;
@@ -323,22 +344,21 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, otp }),
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(4000)
                 });
 
-                const data = await res.json();
-
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
                     errEl.textContent = data.message || 'Mã xác nhận không hợp lệ.';
                     errEl.classList.remove('hidden');
                     return;
                 }
 
+                if (data.user) localStorage.setItem('auth_user', JSON.stringify(data.user));
                 sessionStorage.setItem('email_verified', 'true');
                 goToStep(2);
-
             } catch (err) {
-                console.warn('Backend chưa bật, cho phép sang bước tiếp theo với mã mặc định:', err);
+                console.warn('OTP stub fallback:', err);
                 sessionStorage.setItem('email_verified', 'true');
                 goToStep(2);
             } finally {
@@ -346,7 +366,15 @@
             }
         }
 
-        function resendOtp() {
+        async function resendOtp() {
+            const email = getActiveEmail();
+            if (email) {
+                await fetch(`${API_BASE_URL}/auth/resend-otp`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                }).catch(() => null);
+            }
             alert('Mã xác nhận mới đã được gửi lại vào email của bạn!');
         }
 
@@ -354,33 +382,49 @@
             btn.classList.toggle('bg-substackOrange');
             btn.classList.toggle('text-white');
             btn.classList.toggle('border-substackOrange');
-            
-            if (btn.classList.contains('bg-substackOrange')) {
-                selectedTopicsCount++;
-            } else {
-                selectedTopicsCount--;
-            }
+            selectedTopicsCount += btn.classList.contains('bg-substackOrange') ? 1 : -1;
             updateBottomButtonState();
         }
 
-        function previewAvatar(e) {
-            const file = e.target.files[0];
+        function compressImageToDataUrl(file, maxSize = 256, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(img.width * scale));
+                        canvas.height = Math.max(1, Math.round(img.height * scale));
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = reader.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function previewAvatar(e) {
+            const file = e.target.files?.[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(evt) {
-                uploadedAvatarBase64 = evt.target.result;
+            try {
+                uploadedAvatarBase64 = await compressImageToDataUrl(file, 256, 0.78);
                 const img = document.getElementById('avatarPreview');
                 img.src = uploadedAvatarBase64;
                 img.classList.remove('hidden');
                 document.getElementById('avatarFallbackIcon').classList.add('hidden');
-            };
-            reader.readAsDataURL(file);
+            } catch (err) {
+                console.error('Lỗi xử lý ảnh:', err);
+            }
         }
 
-        // BƯỚC 3: GỬI MẬT KHẨU VÀ THÔNG TIN PROFILE SANG MYSQL
+        // BƯỚC 3: Hoàn thiện hồ sơ (không gửi password, gọi /api/auth/onboarding) rồi về index.html
         async function processStep3Profile() {
-            const email = sessionStorage.getItem('pending_register_email') || document.getElementById('userEmail').value.trim() || 'ada@example.com';
-            const password = sessionStorage.getItem('pending_register_password') || 'password123';
+            const email = getActiveEmail();
             const nameEl = document.getElementById('userName');
             const handleEl = document.getElementById('userHandle');
             const bioEl = document.getElementById('userBio');
@@ -388,79 +432,77 @@
             const btn = document.getElementById('mainContinueBtn');
 
             errEl.classList.add('hidden');
-            const name = nameEl.value.trim();
-            const handle = handleEl.value.trim();
+            const display_name = nameEl.value.trim();
+            const handle = handleEl.value.replace(/^@/, '').trim().toLowerCase();
             const bio = bioEl.value.trim();
 
-            if (!name) {
+            if (!email) {
+                errEl.textContent = 'Thiếu địa chỉ email. Vui lòng quay lại bước đăng ký.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (!display_name) {
                 errEl.textContent = 'Vui lòng điền tên hiển thị.';
                 errEl.classList.remove('hidden');
                 return;
             }
-
-            if (!handle || !/^[a-zA-Z0-9_]+$/.test(handle)) {
-                errEl.textContent = 'Handle chỉ bao gồm chữ, số và dấu gạch dưới (_).';
+            if (!handle || !/^[a-z0-9_]+$/.test(handle)) {
+                errEl.textContent = 'Handle chỉ bao gồm chữ thường, số và dấu gạch dưới (_).';
                 errEl.classList.remove('hidden');
                 return;
             }
 
             btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Đang lưu hồ sơ vào cơ sở dữ liệu...';
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Đang lưu hồ sơ...';
 
             const avatarUrl = uploadedAvatarBase64 || `https://i.pravatar.cc/150?u=${handle}`;
 
             try {
-                const res = await fetch(`${API_BASE_URL}/auth/register`, {
+                const res = await fetch(`${API_BASE_URL}/auth/onboarding`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         email,
-                        password,
-                        name,
+                        display_name,
                         handle,
                         bio,
                         avatar_url: avatarUrl
                     }),
-                    signal: AbortSignal.timeout(5000)
+                    signal: AbortSignal.timeout(6000)
                 });
 
-                const data = await res.json();
-
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
+                    errEl.textContent = data.message || 'Lỗi khi lưu hồ sơ vào cơ sở dữ liệu.';
+                    errEl.classList.remove('hidden');
                     btn.disabled = false;
                     btn.innerHTML = '<span>Hoàn tất thiết lập</span>';
-                    errEl.textContent = data.message || 'Lỗi khi lưu tài khoản vào cơ sở dữ liệu.';
-                    errEl.classList.remove('hidden');
                     return;
                 }
 
-                const newUser = {
-                    id: data.user ? data.user.id : Date.now(),
-                    email: email,
-                    handle: handle,
-                    display_name: name,
-                    bio: bio,
+                const finalUser = data.user || {
+                    email,
+                    display_name,
+                    handle,
+                    bio,
                     avatar_url: avatarUrl,
-                    role_id: 3,
-                    is_active: true,
-                    created_at: new Date().toISOString()
+                    role_id: 3
                 };
 
-                localStorage.setItem('registered_user', JSON.stringify(newUser));
-                localStorage.setItem('onboarding_completed', 'false');
-
                 goToStep(4);
-
+                setTimeout(() => {
+                    saveSessionAndGoHome(finalUser, data.token);
+                }, 400);
             } catch (e) {
-                console.warn('Backend offline:', e);
-                errEl.textContent = 'Không kết nối được Backend Next.js (Port 3000). Vui lòng thử lại.';
+                console.error('Lỗi gọi onboarding:', e);
+                errEl.textContent = 'Không kết nối được Backend (Port 3000) hoặc dữ liệu quá lớn.';
                 errEl.classList.remove('hidden');
                 btn.disabled = false;
                 btn.innerHTML = '<span>Hoàn tất thiết lập</span>';
             }
         }
 
-        function toggleTermsCheckbox(cb) {
+        function toggleTermsCheckbox() {
             updateBottomButtonState();
         }
 
@@ -483,22 +525,9 @@
         }
 
         function finishRegistration() {
-            let pendingUser = null;
-            try {
-                pendingUser = JSON.parse(localStorage.getItem('registered_user') || 'null');
-            } catch (e) { }
-
-            localStorage.setItem('onboarding_completed', 'true');
-            sessionStorage.removeItem('pending_register_email');
-            sessionStorage.removeItem('pending_register_password');
-
-            if (pendingUser && window.Layout) {
-                Layout.saveSession(pendingUser);
-                window.location.href = 'index.html';
-                return;
-            }
-
-            window.location.href = 'index.html';
+            const authUser = JSON.parse(localStorage.getItem('auth_user') || 'null');
+            const token = localStorage.getItem('auth_token');
+            saveSessionAndGoHome(authUser, token);
         }
     </script>
 </body>

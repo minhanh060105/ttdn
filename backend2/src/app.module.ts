@@ -9,6 +9,9 @@ import { Post } from './entities/post.entity';
 import { AuthModule } from './auth/auth.module';
 import { TranslationsModule } from './translations/translations.module';
 import { AdminModule } from './admin/admin.module';
+import { PostsModule } from './posts/posts.module';
+import { UsersController } from './users/users.controller';
+import { UsersService } from './users/users.service';
 
 @Module({
   imports: [
@@ -27,9 +30,13 @@ import { AdminModule } from './admin/admin.module';
         synchronize: false,
       }),
     }),
+    TypeOrmModule.forFeature([User]),
     AuthModule,
     TranslationsModule,
     AdminModule,
+    PostsModule,
   ],
+  controllers: [UsersController],
+  providers: [UsersService],
 })
 export class AppModule {}

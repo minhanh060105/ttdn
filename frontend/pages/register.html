@@ -230,53 +230,57 @@
         }
 
         // Xử lý gửi thông tin kiểm tra sang Backend Next.js
-        async function executeRegister(email, password) {
-            hideRegisterError();
-            const btn = document.getElementById('submitRegisterBtn');
-            const cleanEmail = (email || '').trim().toLowerCase();
+       async function executeRegister(email, password, handle) {
+  hideRegisterError();
+  const btn = document.getElementById('submitRegisterBtn');
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanHandle = (handle || '').replace(/^@/, '').trim().toLowerCase();
 
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i><span>Đang kiểm tra...</span>';
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    showRegisterError('Địa chỉ email không hợp lệ.');
+    return;
+  }
+  if ((password || '').length < 8) {
+    showRegisterError('Mật khẩu phải có ít nhất 8 ký tự.');
+    return;
+  }
 
-            try {
-                const res = await fetch(`${API_BASE_URL}/auth/onboarding`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: cleanEmail }),
-                    signal: AbortSignal.timeout(3000)
-                });
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i><span>Đang tạo tài khoản...</span>';
 
-                const data = await res.json();
+  try {
+    const payload = { email: cleanEmail, password };
+    if (cleanHandle) payload.handle = cleanHandle;
 
-                if (!res.ok || !data.success) {
-                    const errorMsg = (data.message || 'Địa chỉ email này đã được sử dụng.') + 
-                        (data.isExisting ? ` <a href="login.html" class="underline text-white font-bold ml-1">Đăng nhập ngay →</a>` : '');
-                    showRegisterError(errorMsg);
-                    btn.disabled = false;
-                    btn.innerHTML = '<span>Tiếp tục thiết lập hồ sơ</span> <i class="fa-solid fa-arrow-right ml-1"></i>';
-                    return;
-                }
+    const res = await fetch(`${API_BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(5000),
+    });
 
-                // Nếu hợp lệ: Lưu dữ liệu tạm để hoàn tất bên onboarding
-                sessionStorage.setItem('pending_register_email', cleanEmail);
-                sessionStorage.setItem('pending_register_password', password);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const msg = data.message || 'Không thể đăng ký tài khoản.';
+      const isExisting = res.status === 400 && /đã được đăng ký|đã được sử dụng/i.test(msg);
+      showRegisterError(msg, isExisting);
+      return;
+    }
 
-                Layout.showToast(window.I18n ? I18n.t('register.success_toast', 'Xác nhận email thành công!') : 'Xác nhận email thành công!', 'success');
-                setTimeout(() => {
-                    window.location.href = 'onboarding.html';
-                }, 400);
+    if (data.token) localStorage.setItem('auth_token', data.token);
+    if (data.user) localStorage.setItem('auth_user', JSON.stringify(data.user));
+    sessionStorage.setItem('pending_register_email', cleanEmail);
 
-            } catch (err) {
-                console.warn('Backend Next.js chưa bật hoặc lỗi CORS. Chuyển sang Onboarding với session tạm:', err);
-                sessionStorage.setItem('pending_register_email', cleanEmail);
-                sessionStorage.setItem('pending_register_password', password);
-                window.location.href = 'onboarding.html';
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<span>Tiếp tục thiết lập hồ sơ</span> <i class="fa-solid fa-arrow-right ml-1"></i>';
-            }
-        }
+    window.location.href = 'onboarding.html?step=verify';
+  } catch (err) {
+    console.error('Lỗi gọi API đăng ký:', err);
+    showRegisterError('Không kết nối được tới http://localhost:3000.');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span data-i18n="register.submit">Tiếp tục thiết lập hồ sơ</span> <i class="fa-solid fa-arrow-right text-xs"></i>';
+  }
+}
+
     </script>
 </body>
 </html>
-```[cite: 21]

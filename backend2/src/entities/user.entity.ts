@@ -36,9 +36,6 @@ export class User {
   preferred_language: string;
 
   @Column({ type: 'datetime', nullable: true })
-  email_verified_at: Date | null;
-
-  @Column({ type: 'datetime', nullable: true })
   banned_at: Date | null;
 
   @Column({ type: 'text', nullable: true })
@@ -49,7 +46,4 @@ export class User {
 
   @UpdateDateColumn()
   updated_at: Date;
-
-  @Column({ type: 'datetime', nullable: true })
-  deleted_at: Date | null;
 }

@@ -1,15 +1,43 @@
 /**
- * layout.js - Khung sườn điều hướng, phân quyền, thanh demo và thành phần dùng chung
- * Substack Clone Frontend
+ * layout.js - Khung sườn điều hướng, phân quyền và thành phần dùng chung
+ * Substack Clone Frontend (đã tắt Thanh Điều Khiển Demo, mock fallback & tự đồng bộ role từ DB)
  */
 
 window.Layout = (function () {
-    // 1. Quản lý Trạng thái & Vai trò
+    const ENABLE_DEMO_BAR = false;
+    const API_BASE_URL = 'http://localhost:3000/api';
+
+    function roleNameFromId(roleId) {
+        const id = Number(roleId);
+        if (id === 1) return 'admin';
+        if (id === 2) return 'blogger';
+        return 'user';
+    }
+
+    function readStoredUser() {
+        try {
+            return JSON.parse(localStorage.getItem('auth_user') || 'null');
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // 1. Quản lý Trạng thái & Vai trò (ưu tiên role_id thật từ auth_user / MySQL)
     function getDemoRole() {
+        const isLoggedInFlag = localStorage.getItem('isLoggedIn') === 'true';
+        const savedUser = readStoredUser();
+
+        if (isLoggedInFlag && savedUser && (savedUser.role_id !== undefined || savedUser.role)) {
+            const role = savedUser.role_id !== undefined
+                ? roleNameFromId(savedUser.role_id)
+                : String(savedUser.role).toLowerCase();
+            localStorage.setItem('demo_role', role);
+            return role;
+        }
+
         let role = localStorage.getItem('demo_role');
         if (!role) {
-            const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
-            role = isLoggedIn ? 'blogger' : 'guest';
+            role = isLoggedInFlag ? 'blogger' : 'guest';
             localStorage.setItem('demo_role', role);
         }
         return role;
@@ -22,14 +50,16 @@ window.Layout = (function () {
         } else {
             localStorage.setItem('isLoggedIn', 'true');
             if (!localStorage.getItem('auth_token')) {
-                localStorage.setItem('auth_token', 'demo-token-' + Date.now());
+                localStorage.setItem('auth_token', 'session-' + Date.now());
             }
-            if (newRole === 'admin') {
-                localStorage.setItem('userHandle', 'nguyenadmin');
-            } else if (newRole === 'blogger') {
-                localStorage.setItem('userHandle', 'hhoanganh0710');
-            } else if (newRole === 'user') {
-                localStorage.setItem('userHandle', 'maihoa_reader');
+            const savedUser = readStoredUser() || {};
+            const roleId = newRole === 'admin' ? 1 : (newRole === 'blogger' ? 2 : 3);
+            if (savedUser.id || savedUser.handle) {
+                localStorage.setItem('auth_user', JSON.stringify({
+                    ...savedUser,
+                    role_id: roleId,
+                    role: newRole
+                }));
             }
         }
         if (autoReload) {
@@ -38,7 +68,12 @@ window.Layout = (function () {
     }
 
     function isLoggedIn() {
-        return localStorage.getItem('isLoggedIn') === 'true' && getDemoRole() !== 'guest';
+        const savedUser = readStoredUser();
+        const hasSession = Boolean(
+            localStorage.getItem('auth_token') ||
+            (savedUser && (savedUser.id || savedUser.handle))
+        );
+        return localStorage.getItem('isLoggedIn') === 'true' && hasSession && getDemoRole() !== 'guest';
     }
 
     // Xóa toàn bộ phiên đăng nhập (dùng chung cho logout & setDemoRole('guest'))
@@ -50,25 +85,80 @@ window.Layout = (function () {
         localStorage.removeItem('auth_user');
     }
 
-    // Lưu phiên sau khi đăng nhập/đăng ký thành công
+    // Lưu phiên sau khi đăng nhập/đăng ký/đồng bộ thành công
     function saveSession(user, token) {
-        const roleId = Number(user.role_id);
-        const roleName = roleId === 1 ? 'admin' : (roleId === 2 ? 'blogger' : 'user');
-        
+        const roleId = Number(user.role_id ?? 3);
+        const roleName = roleNameFromId(roleId);
+        const prev = readStoredUser() || {};
+
         localStorage.setItem('isLoggedIn', 'true');
         localStorage.setItem('demo_role', roleName);
-        localStorage.setItem('userHandle', user.handle);
-        localStorage.setItem('auth_token', token || ('mock-session-' + Date.now()));
+        if (user.handle) localStorage.setItem('userHandle', user.handle);
+        if (token) localStorage.setItem('auth_token', token);
+
         localStorage.setItem('auth_user', JSON.stringify({
-            id: user.id,
-            email: user.email,
-            handle: user.handle,
-            display_name: user.display_name,
-            avatar_url: user.avatar_url || `https://i.pravatar.cc/150?u=${user.handle}`,
+            id: user.id ?? prev.id,
+            email: user.email ?? prev.email,
+            handle: user.handle ?? prev.handle,
+            display_name: user.display_name ?? prev.display_name,
+            bio: user.bio ?? prev.bio ?? null,
+            avatar_url: user.avatar_url ?? prev.avatar_url ?? null,
+            preferred_language: user.preferred_language ?? prev.preferred_language ?? 'vi',
             role_id: roleId,
             role: roleName
         }));
         return roleName;
+    }
+
+    // Đồng bộ lại user & role_id mới nhất từ MySQL qua Backend NestJS
+    async function syncSession(options = {}) {
+        const { rerender = true } = options;
+        if (localStorage.getItem('isLoggedIn') !== 'true') {
+            return readStoredUser();
+        }
+
+        const savedUser = readStoredUser();
+        const identifier = savedUser?.id || savedUser?.handle || localStorage.getItem('userHandle');
+        if (!identifier) return savedUser;
+
+        try {
+            const res = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(String(identifier))}`, {
+                signal: AbortSignal.timeout(3500)
+            });
+            if (!res.ok) return savedUser;
+
+            const data = await res.json().catch(() => null);
+            const freshUser = data?.user || data?.data;
+            if (!freshUser || (!freshUser.id && !freshUser.handle)) return savedUser;
+
+            const prevRole = getDemoRole();
+            const nextRole = saveSession(freshUser, localStorage.getItem('auth_token'));
+
+            if (rerender) {
+                if (document.getElementById('appHeader')) renderHeader('appHeader');
+                if (document.getElementById('appSidebar')) {
+                    const activeHref = document.querySelector('#appSidebar nav a.bg-borderDark')?.getAttribute('href') || '';
+                    const activeNav = activeHref.includes('search') ? 'search'
+                        : activeHref.includes('tag.html') ? 'tag'
+                        : activeHref.includes('profile.html') ? 'profile'
+                        : activeHref.includes('my-posts.html') ? 'my-posts'
+                        : activeHref.includes('my-notes.html') ? 'my-notes'
+                        : 'home';
+                    renderSidebar(activeNav, 'appSidebar');
+                }
+                if (document.getElementById('adminSidebar')) renderAdminSidebar('review', 'adminSidebar');
+                if (document.getElementById('appBottomNav')) renderBottomNav('home', 'appBottomNav');
+            }
+
+            if (prevRole !== nextRole) {
+                window.dispatchEvent(new CustomEvent('layout:roleSynced', {
+                    detail: { role: nextRole, user: readStoredUser() }
+                }));
+            }
+            return readStoredUser();
+        } catch (err) {
+            return savedUser;
+        }
     }
 
     // Chỉ chấp nhận đường dẫn tương đối trong cùng site, chặn open-redirect
@@ -114,30 +204,14 @@ window.Layout = (function () {
         const role = getDemoRole();
         if (role === 'guest') return null;
 
-        try {
-            const savedUser = JSON.parse(localStorage.getItem('auth_user') || 'null');
-            if (savedUser && savedUser.handle) {
-                return savedUser;
-            }
-        } catch (e) { }
-
-        const handle = localStorage.getItem('userHandle') || 'hhoanganh0710';
-        if (window.MockData && window.MockData.users) {
-            const found = window.MockData.users.find(u => u.handle === handle);
-            if (found) return found;
+        const savedUser = readStoredUser();
+        if (savedUser && savedUser.handle) {
+            return savedUser;
         }
-
-        return {
-            id: 3,
-            handle: handle,
-            display_name: 'Người dùng ' + role.toUpperCase(),
-            avatar_url: `https://i.pravatar.cc/150?u=${handle}`,
-            role_id: role === 'admin' ? 1 : (role === 'blogger' ? 2 : 3)
-        };
+        return null;
     }
 
     const currentPath = window.location.pathname;
-    const isPagesRoot = currentPath.includes('/pages/') && !currentPath.includes('/pages/admin/');
     const isAdminPath = currentPath.includes('/admin/');
     const basePath = isAdminPath ? '../' : '';
 
@@ -194,12 +268,6 @@ window.Layout = (function () {
                     <a href="${basePath}index.html" class="bg-substackOrange hover:bg-substackOrangeHover text-white font-medium px-6 py-2.5 rounded-lg transition shadow">
                         <i class="fa-solid fa-house mr-2"></i> <span data-i18n="layout.access_home">Quay về Trang chủ</span>
                     </a>
-                    <button onclick="Layout.setDemoRole('admin')" class="bg-cardBg hover:bg-borderDark text-white font-medium px-6 py-2.5 rounded-lg transition border border-borderDark">
-                        <i class="fa-solid fa-user-shield mr-2"></i> <span data-i18n="layout.access_switch_admin">Chuyển sang Admin ngay</span>
-                    </button>
-                    <button onclick="Layout.setDemoRole('blogger')" class="bg-cardBg hover:bg-borderDark text-white font-medium px-6 py-2.5 rounded-lg transition border border-borderDark">
-                        <i class="fa-solid fa-pen-nib mr-2"></i> <span data-i18n="layout.access_switch_blogger">Chuyển sang Blogger</span>
-                    </button>
                 </div>
             </div>
         `;
@@ -207,75 +275,13 @@ window.Layout = (function () {
         I18n.applyI18n();
     }
 
-    // 3. Render Thanh Demo
+    // 3. Render Thanh Demo (đã tắt để đưa vào dự án)
     function renderDemoBar() {
-        let barContainer = document.getElementById('demoToolbarContainer');
-        if (!barContainer) {
-            barContainer = document.createElement('div');
-            barContainer.id = 'demoToolbarContainer';
-            document.body.appendChild(barContainer);
+        const barContainer = document.getElementById('demoToolbarContainer');
+        if (barContainer) {
+            barContainer.remove();
         }
-
-        const currentRole = getDemoRole();
-        const currentState = getDemoState();
-        const isCollapsed = localStorage.getItem('demo_bar_collapsed') === 'true';
-
-        barContainer.innerHTML = `
-            <div id="demoFloatingToolbar" class="fixed bottom-4 right-4 z-50 text-xs font-sans transition-all duration-300">
-                ${isCollapsed ? `
-                    <button onclick="Layout.toggleDemoBarCollapse(false)" class="bg-cardBg/95 hover:bg-borderDark border border-substackOrange text-substackOrange px-3.5 py-2 rounded-full shadow-2xl flex items-center space-x-2 backdrop-blur" title="Mở thanh demo">
-                        <i class="fa-solid fa-sliders"></i>
-                        <span class="font-bold uppercase tracking-wider text-[11px]"><span data-i18n="layout.demo_badge">Demo</span>: ${currentRole}</span>
-                        <i class="fa-solid fa-chevron-up text-[10px]"></i>
-                    </button>
-                ` : `
-                    <div class="bg-sidebarBg/95 border border-borderDark text-gray-200 rounded-2xl p-4 shadow-2xl w-80 backdrop-blur-md">
-                        <div class="flex items-center justify-between border-b border-borderDark pb-2.5 mb-3">
-                            <div class="flex items-center space-x-2">
-                                <span class="w-2.5 h-2.5 rounded-full bg-substackOrange animate-pulse"></span>
-                                <span class="font-bold text-white text-sm" data-i18n="layout.demo_title">Thanh Điều Khiển Demo</span>
-                            </div>
-                            <button onclick="Layout.toggleDemoBarCollapse(true)" class="text-gray-400 hover:text-white text-sm p-1" data-i18n-title="layout.demo_collapse" title="Thu gọn thanh demo">
-                                <i class="fa-solid fa-chevron-down"></i>
-                            </button>
-                        </div>
-
-                        <!-- Chọn vai trò -->
-                        <div class="mb-3">
-                            <label class="block text-gray-400 text-[11px] mb-1.5 font-medium" data-i18n="layout.demo_role">Vai trò người dùng (demo_role):</label>
-                            <div class="grid grid-cols-4 gap-1.5 bg-darkBg p-1 rounded-xl border border-borderDark">
-                                <button onclick="Layout.setDemoRole('guest')" class="py-1.5 rounded-lg text-center font-medium transition ${currentRole === 'guest' ? 'bg-substackOrange text-white' : 'text-gray-400 hover:text-white'}">Guest</button>
-                                <button onclick="Layout.setDemoRole('user')" class="py-1.5 rounded-lg text-center font-medium transition ${currentRole === 'user' ? 'bg-substackOrange text-white' : 'text-gray-400 hover:text-white'}">User</button>
-                                <button onclick="Layout.setDemoRole('blogger')" class="py-1.5 rounded-lg text-center font-medium transition ${currentRole === 'blogger' ? 'bg-substackOrange text-white' : 'text-gray-400 hover:text-white'}">Blogger</button>
-                                <button onclick="Layout.setDemoRole('admin')" class="py-1.5 rounded-lg text-center font-medium transition ${currentRole === 'admin' ? 'bg-substackOrange text-white' : 'text-gray-400 hover:text-white'}">Admin</button>
-                            </div>
-                        </div>
-
-                        <!-- Chọn trạng thái dữ liệu -->
-                        <div class="mb-3">
-                            <label class="block text-gray-400 text-[11px] mb-1.5 font-medium" data-i18n="layout.demo_state">Trạng thái dữ liệu trang:</label>
-                            <div class="grid grid-cols-4 gap-1.5 bg-darkBg p-1 rounded-xl border border-borderDark">
-                                <button onclick="Layout.setDemoState('normal')" class="py-1.5 rounded-lg text-center font-medium transition ${currentState === 'normal' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}"><span data-i18n="layout.demo_state_normal">Chuẩn</span></button>
-                                <button onclick="Layout.setDemoState('loading')" class="py-1.5 rounded-lg text-center font-medium transition ${currentState === 'loading' ? 'bg-amber-600 text-white' : 'text-gray-400 hover:text-white'}"><span data-i18n="layout.demo_state_loading">Tải...</span></button>
-                                <button onclick="Layout.setDemoState('empty')" class="py-1.5 rounded-lg text-center font-medium transition ${currentState === 'empty' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'}"><span data-i18n="layout.demo_state_empty">Rỗng</span></button>
-                                <button onclick="Layout.setDemoState('error')" class="py-1.5 rounded-lg text-center font-medium transition ${currentState === 'error' ? 'bg-rose-600 text-white' : 'text-gray-400 hover:text-white'}"><span data-i18n="layout.demo_state_error">Lỗi</span></button>
-                            </div>
-                        </div>
-
-                        <div id="pageCustomDemoControls" class="pt-2 border-t border-borderDark hidden"></div>
-
-                        <div class="pt-2.5 border-t border-borderDark flex items-center justify-between text-[11px]">
-                            <a href="${basePath}screens.html" class="text-substackOrange hover:underline flex items-center space-x-1 font-medium">
-                                <i class="fa-solid fa-list-check"></i>
-                                <span data-i18n="layout.screens_catalog">Mục lục 16 giao diện</span>
-                            </a>
-                            <span class="text-gray-500" data-i18n="layout.version">v1.0 • Static Mock</span>
-                        </div>
-                    </div>
-                `}
-            </div>
-        `;
-        if (I18n.isReady()) I18n.applyI18n(barContainer);
+        if (!ENABLE_DEMO_BAR) return;
     }
 
     function toggleDemoBarCollapse(collapsed) {
@@ -398,7 +404,7 @@ window.Layout = (function () {
                 </div>
                 <h3 class="text-lg font-bold text-white mb-1" data-i18n="layout.auth_title">Đăng nhập vào Substack</h3>
                 <p class="text-xs text-gray-400 mb-6"><span data-i18n="layout.auth_subtitle">Chưa có tài khoản?</span> <a href="${basePath}register.html" class="text-substackOrange hover:underline" data-i18n="layout.auth_register_now">Đăng ký ngay</a></p>
-                
+
                 <div class="space-y-4 text-left">
                     <div>
                         <label class="block text-xs text-gray-400 mb-1" data-i18n="common.email">Email</label>
@@ -411,9 +417,6 @@ window.Layout = (function () {
                     <button onclick="Layout.executeQuickLogin()" class="w-full bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold py-2.5 rounded-lg transition text-sm shadow" data-i18n="layout.auth_continue">
                         Tiếp tục đăng nhập
                     </button>
-                    <div class="text-center pt-2">
-                        <span class="text-xs text-gray-500" data-i18n="layout.auth_quick_hint">Hoặc chọn nhanh vai trò ở thanh Demo góc phải</span>
-                    </div>
                 </div>
             </div>
         `;
@@ -426,7 +429,7 @@ window.Layout = (function () {
         if (modal) modal.classList.add('hidden');
     }
 
-    // Xử lý đăng nhập qua API Backend Next.js kết nối MySQL
+    // Xử lý đăng nhập qua API Backend NestJS kết nối MySQL
     async function executeQuickLogin() {
         const email = (document.getElementById('quickLoginEmail')?.value || '').trim().toLowerCase();
         const password = (document.getElementById('quickLoginPassword')?.value || '').trim();
@@ -437,7 +440,7 @@ window.Layout = (function () {
         }
 
         try {
-            const res = await fetch('http://localhost:3000/api/auth/login', {
+            const res = await fetch(`${API_BASE_URL}/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password }),
@@ -456,12 +459,10 @@ window.Layout = (function () {
                 return;
             }
 
-            // Lưu session từ MySQL (tự động phân loại role_id: 1 -> admin, 2 -> blogger, 3 -> user)
             saveSession(data.user, data.token);
             closeAuthModal();
             showToast(window.I18n ? I18n.t('layout.quick_login_success') : 'Đăng nhập thành công!', 'success');
-            
-            // Tải lại trang chủ hoặc chuyển trang để nhận vai trò mới ngay lập tức
+
             setTimeout(() => {
                 const targetUrl = resolvePostLoginRedirect(data.user);
                 window.location.href = targetUrl;
@@ -469,24 +470,10 @@ window.Layout = (function () {
                     window.location.reload();
                 }
             }, 300);
-            return;
-
         } catch (apiError) {
-            console.warn('Backend API offline, chuyển sang kiểm tra MockData:', apiError);
+            console.error('Lỗi gọi API đăng nhập:', apiError);
+            showToast('Không kết nối được tới máy chủ (http://localhost:3000).', 'error');
         }
-
-        // Nhánh fallback MockData khi server dev chưa bật
-        const user = (window.MockData?.users || []).find(u => u.email.toLowerCase() === email);
-
-        if (!user || !user.is_active || (user.password && user.password !== password)) {
-            showToast(window.I18n ? I18n.t('layout.quick_login_failed') : 'Email hoặc mật khẩu không chính xác.', 'error');
-            return;
-        }
-
-        saveSession(user);
-        closeAuthModal();
-        showToast(window.I18n ? I18n.t('layout.quick_login_success') : 'Đăng nhập thành công!', 'success');
-        window.location.href = resolvePostLoginRedirect(user);
     }
 
     function requireAuth(actionCallback) {
@@ -535,10 +522,10 @@ window.Layout = (function () {
         const role = getDemoRole();
         const user = getCurrentUser();
         const activeLangCode = (window.I18n ? window.I18n.getCurrentLang() : 'vi').toLowerCase();
-        const langList = (window.I18n ? window.I18n.getSupportedLanguages() : (window.MockData?.languages || [
+        const langList = (window.I18n ? window.I18n.getSupportedLanguages() : [
             { id: 1, code: 'vi', name: 'Tiếng Việt', is_active: true },
             { id: 2, code: 'en', name: 'English', is_active: true }
-        ])).filter(l => l.is_active);
+        ]).filter(l => l.is_active);
 
         const currentLangObj = langList.find(l => l.code === activeLangCode) || langList[0] || { code: 'vi', name: 'Tiếng Việt' };
 
@@ -553,15 +540,14 @@ window.Layout = (function () {
                     <span class="text-white text-base tracking-tight font-extrabold hidden sm:inline">Substack</span>
                 </a>
 
-                <!-- Dropdown chọn ngôn ngữ -->
                 <div class="relative inline-block text-left" id="headerLangDropdownWrap">
-                    <button type="button" 
+                    <button type="button"
                         id="headerLangBtn"
-                        onclick="Layout.toggleLangDropdown(event)" 
+                        onclick="Layout.toggleLangDropdown(event)"
                         onkeydown="Layout.handleLangButtonKeydown(event)"
-                        aria-haspopup="listbox" 
+                        aria-haspopup="listbox"
                         aria-expanded="false"
-                        class="bg-borderDark hover:bg-gray-700 text-xs text-white font-medium px-3 py-1.5 rounded-lg transition flex items-center space-x-2 border border-borderDark focus:outline-none focus:ring-1 focus:ring-substackOrange" 
+                        class="bg-borderDark hover:bg-gray-700 text-xs text-white font-medium px-3 py-1.5 rounded-lg transition flex items-center space-x-2 border border-borderDark focus:outline-none focus:ring-1 focus:ring-substackOrange"
                         data-i18n-title="header.language_title" title="Chọn ngôn ngữ hiển thị">
                         <i class="fa-solid fa-globe text-substackOrange"></i>
                         <span id="langLabel" class="uppercase font-bold text-gray-200">${currentLangObj.code}</span>
@@ -569,8 +555,8 @@ window.Layout = (function () {
                         <i class="fa-solid fa-chevron-down text-[10px] text-gray-400 ml-0.5"></i>
                     </button>
 
-                    <div id="headerLangMenu" 
-                        role="listbox" 
+                    <div id="headerLangMenu"
+                        role="listbox"
                         tabindex="-1"
                         class="hidden absolute left-0 mt-1.5 w-52 bg-sidebarBg border border-borderDark rounded-xl shadow-2xl py-1.5 text-xs text-gray-200 z-50">
                         <div class="px-3 py-1.5 text-[10px] uppercase font-bold text-gray-500 border-b border-borderDark" data-i18n="header.select_language">
@@ -580,11 +566,11 @@ window.Layout = (function () {
                             ${langList.map((l) => {
                                 const isSelected = l.code === activeLangCode;
                                 return `
-                                    <button type="button" 
+                                    <button type="button"
                                         role="option"
                                         data-lang-code="${l.code}"
                                         aria-selected="${isSelected ? 'true' : 'false'}"
-                                        onclick="Layout.selectLanguage('${l.code}')" 
+                                        onclick="Layout.selectLanguage('${l.code}')"
                                         class="w-full text-left px-3 py-2 hover:bg-borderDark flex items-center justify-between transition lang-dropdown-item ${isSelected ? 'text-substackOrange font-bold bg-borderDark/60' : 'text-gray-300'}">
                                         <div class="flex items-center space-x-2.5">
                                             <span class="w-6 text-center font-bold text-[10px] uppercase px-1 py-0.5 rounded bg-darkBg border ${isSelected ? 'border-substackOrange/50 text-substackOrange' : 'border-borderDark text-gray-400'}">${l.code}</span>
@@ -599,7 +585,6 @@ window.Layout = (function () {
                 </div>
             </div>
 
-            <!-- Công cụ tìm kiếm -->
             <div class="hidden md:flex items-center flex-1 max-w-xs mx-6">
                 <form action="${basePath}search.html" method="GET" class="w-full relative">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-500 text-xs"></i>
@@ -608,7 +593,7 @@ window.Layout = (function () {
             </div>
 
             <div class="flex items-center space-x-3 text-gray-400">
-                ${role === 'guest' ? `
+                ${role === 'guest' || !user ? `
                     <button onclick="Layout.openAuthModal()" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-1.5 rounded-full transition shadow" data-i18n="header.login">
                         Đăng nhập
                     </button>
@@ -659,7 +644,7 @@ window.Layout = (function () {
         if (!menu || !btn) return;
         menu.classList.remove('hidden');
         btn.setAttribute('aria-expanded', 'true');
-        
+
         const selectedItem = menu.querySelector('[aria-selected="true"]') || menu.querySelector('.lang-dropdown-item');
         if (selectedItem) selectedItem.focus();
     }
@@ -744,7 +729,7 @@ window.Layout = (function () {
                         <i class="fa-solid fa-hashtag w-5"></i>
                         <span data-i18n="nav.trending_topics">Chủ đề nổi bật</span>
                     </a>
-                    <a href="${role === 'guest' ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user?.handle || 'hhoanganh0710')}" onclick="${role === 'guest' ? 'Layout.openAuthModal()' : ''}" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'profile' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                    <a href="${role === 'guest' || !user ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user.handle)}" onclick="${role === 'guest' || !user ? 'Layout.openAuthModal()' : ''}" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'profile' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-regular fa-user w-5"></i>
                         <span data-i18n="nav.profile">Hồ sơ cá nhân</span>
                     </a>
@@ -782,10 +767,10 @@ window.Layout = (function () {
 
             <div class="pt-4 border-t border-borderDark text-xs text-gray-500 space-y-2">
                 <div class="flex items-center justify-between">
-                    <a href="${basePath}screens.html" class="text-gray-400 hover:text-substackOrange transition font-medium" data-i18n="nav.screens_catalog">Mục lục 16 giao diện</a>
+                    <a href="${basePath}screens.html" class="text-gray-400 hover:text-substackOrange transition font-medium" data-i18n="nav.screens_catalog">Mục lục giao diện</a>
                     <span class="bg-borderDark text-gray-300 px-2 py-0.5 rounded text-[10px] uppercase">${role}</span>
                 </div>
-                <p class="text-[11px] leading-relaxed" data-i18n="layout.sidebar_footer">Substack Clone © 2026. Giao diện HTML tĩnh chuẩn hoá.</p>
+                <p class="text-[11px] leading-relaxed" data-i18n="layout.sidebar_footer">Substack Clone © 2026.</p>
             </div>
         `;
         if (I18n.isReady()) I18n.applyI18n(el);
@@ -796,9 +781,9 @@ window.Layout = (function () {
         const el = document.getElementById(targetId);
         if (!el) return;
 
-        const pendingPostsCount = (window.MockData?.posts?.filter(p => p.status === 'pending') || []).length;
-        const pendingReportsCount = (window.MockData?.reports?.filter(r => r.status === 'pending') || []).length;
-        const categoriesCount = (window.MockData?.categories?.length || 6);
+        const pendingPostsCount = 0;
+        const pendingReportsCount = 0;
+        const categoriesCount = 0;
 
         el.className = "w-64 flex-shrink-0 p-4 flex flex-col justify-between border-r border-borderDark bg-sidebarBg overflow-y-auto fixed md:sticky top-0 md:top-14 bottom-0 md:bottom-auto left-0 z-50 md:z-auto h-screen md:h-[calc(100vh-3.5rem)] -translate-x-full md:translate-x-0 transition-transform duration-200";
         el.innerHTML = `
@@ -823,9 +808,7 @@ window.Layout = (function () {
                             <i class="fa-solid fa-list-check w-5"></i>
                             <span data-i18n="nav.admin_review">Duyệt bài viết</span>
                         </div>
-                        ${pendingPostsCount > 0 ? `
-                            <span class="bg-amber-500 text-black font-bold text-[11px] px-2 py-0.5 rounded-full">${pendingPostsCount}</span>
-                        ` : ''}
+                        ${pendingPostsCount > 0 ? `<span class="bg-amber-500 text-black font-bold text-[11px] px-2 py-0.5 rounded-full">${pendingPostsCount}</span>` : ''}
                     </a>
 
                     <a href="categories.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'categories' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
@@ -833,7 +816,7 @@ window.Layout = (function () {
                             <i class="fa-solid fa-layer-group w-5"></i>
                             <span data-i18n="nav.admin_categories">Quản lý danh mục</span>
                         </div>
-                        <span class="bg-cardBg border border-borderDark text-gray-400 text-[10px] px-2 py-0.5 rounded-full">${categoriesCount}</span>
+                        ${categoriesCount > 0 ? `<span class="bg-cardBg border border-borderDark text-gray-400 text-[10px] px-2 py-0.5 rounded-full">${categoriesCount}</span>` : ''}
                     </a>
 
                     <a href="reports.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'reports' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
@@ -841,9 +824,7 @@ window.Layout = (function () {
                             <i class="fa-solid fa-flag w-5"></i>
                             <span data-i18n="nav.admin_reports">Xử lý báo cáo</span>
                         </div>
-                        ${pendingReportsCount > 0 ? `
-                            <span class="bg-rose-500 text-white font-bold text-[11px] px-2 py-0.5 rounded-full">${pendingReportsCount}</span>
-                        ` : ''}
+                        ${pendingReportsCount > 0 ? `<span class="bg-rose-500 text-white font-bold text-[11px] px-2 py-0.5 rounded-full">${pendingReportsCount}</span>` : ''}
                     </a>
 
                     <a href="users.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'users' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
@@ -865,7 +846,7 @@ window.Layout = (function () {
                 </a>
                 <a href="../screens.html" class="flex items-center space-x-2 text-xs text-substackOrange hover:underline px-3 py-1 font-medium">
                     <i class="fa-solid fa-list-check"></i>
-                    <span data-i18n="nav.screens_catalog">Mục lục 16 màn hình</span>
+                    <span data-i18n="nav.screens_catalog">Mục lục màn hình</span>
                 </a>
             </div>
         `;
@@ -902,7 +883,7 @@ window.Layout = (function () {
                 <i class="fa-solid fa-hashtag text-base"></i>
                 <span class="text-[10px] mt-1" data-i18n="nav.tags">Chủ đề</span>
             </a>
-            <a href="${role === 'guest' ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user?.handle || 'hhoanganh0710')}" onclick="${role === 'guest' ? 'Layout.openAuthModal()' : ''}" class="flex flex-col items-center py-1 px-3 ${activeNav === 'profile' ? 'text-substackOrange' : 'text-gray-400'}">
+            <a href="${role === 'guest' || !user ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user.handle)}" onclick="${role === 'guest' || !user ? 'Layout.openAuthModal()' : ''}" class="flex flex-col items-center py-1 px-3 ${activeNav === 'profile' ? 'text-substackOrange' : 'text-gray-400'}">
                 <i class="fa-regular fa-user text-base"></i>
                 <span class="text-[10px] mt-1" data-i18n="nav.profile">Hồ sơ</span>
             </a>
@@ -931,7 +912,8 @@ window.Layout = (function () {
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        const initLayout = () => {
+        const initLayout = async () => {
+            await syncSession({ rerender: true });
             if (checkPagePermissions()) {
                 renderDemoBar();
             }
@@ -982,6 +964,7 @@ window.Layout = (function () {
         setDemoRole,
         isLoggedIn,
         saveSession,
+        syncSession,
         clearSession,
         getRedirectParam,
         resolvePostLoginRedirect,
