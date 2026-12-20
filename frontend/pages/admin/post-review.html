@@ -31,13 +31,13 @@
     <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
-    <div class="flex flex-1 max-w-7xl mx-auto w-full px-2 sm:px-4">
+    <div class="flex flex-1 w-full">
         <!-- Sidebar Admin -->
         <aside id="adminSidebar"></aside>
 
         <!-- Main content -->
-        <main class="flex-1 px-3 sm:px-6 py-6 max-w-5xl mx-auto w-full space-y-6">
-            
+        <main class="flex-1 px-4 sm:px-8 py-6 max-w-6xl w-full space-y-6">
+
             <!-- Tiêu đề trang & Huy hiệu đếm số bài chờ duyệt -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-borderDark pb-4">
                 <div>
@@ -141,18 +141,26 @@
         let pendingQueueList = [];
         let loadedFromApi = false;
 
-        document.addEventListener('DOMContentLoaded', async () => {
-            if (window.Layout && typeof window.Layout.syncSession === 'function') {
-                await window.Layout.syncSession({ rerender: false });
-            }
-            Layout.renderHeader('appHeader');
-            Layout.renderAdminSidebar('review', 'adminSidebar');
+        document.addEventListener('DOMContentLoaded', () => {
+            const initPage = async () => {
+                if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                    await window.Layout.syncSession({ rerender: false });
+                }
+                Layout.renderHeader('appHeader');
+                Layout.renderAdminSidebar('review', 'adminSidebar');
 
-            fetchAndRenderQueue();
-
-            window.addEventListener('demoStateChanged', () => {
                 fetchAndRenderQueue();
-            });
+
+                window.addEventListener('demoStateChanged', () => {
+                    fetchAndRenderQueue();
+                });
+            };
+
+            if (window.I18n && typeof window.I18n.ready === 'function') {
+                I18n.ready(initPage);
+            } else {
+                initPage();
+            }
         });
 
         function buildAdminHeaders() {

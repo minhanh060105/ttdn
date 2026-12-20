@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="tag.page_title">Chuyên mục Thẻ | Substack</title>
-    <!-- Tailwind CSS CDN -->
+    <title data-i18n="tag.page_title">Chuyên mục & Xu hướng | Substack</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,69 +27,111 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
-    <div class="flex flex-1 w-full">
-        <!-- Sidebar trái -->
+    <div class="flex flex-1 w-full max-w-7xl mx-auto min-w-0">
         <aside id="appSidebar"></aside>
 
-        <!-- Main content -->
-        <main class="flex-1 px-4 sm:px-8 py-6 max-w-3xl w-full space-y-6">
-            
-            <!-- Header thông tin Thẻ -->
-            <div id="tagHeaderBox" class="bg-sidebarBg border border-borderDark rounded-2xl p-6 shadow-sm">
-                <!-- Render qua JS -->
-            </div>
+        <main class="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-5xl w-full space-y-6">
+            <div id="tagHeaderBox" class="bg-sidebarBg border border-borderDark rounded-2xl p-6 shadow-sm"></div>
 
-            <!-- Lọc theo danh mục (dùng chung MockData.categories) -->
             <div>
                 <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 block mb-2" data-i18n="home.categories_label">Danh mục:</span>
-                <div id="tagCategoryChips" class="flex flex-wrap gap-2 text-xs">
-                    <!-- Render categories qua JS -->
-                </div>
+                <div id="tagCategoryChips" class="flex flex-wrap gap-2 text-xs"></div>
             </div>
 
-            <!-- Danh sách bài viết theo Thẻ -->
-            <div id="tagPostList" class="space-y-4">
-                <!-- Render qua JS -->
-            </div>
-
-            <!-- Phân trang theo Thẻ -->
+            <div id="tagPostList" class="space-y-4"></div>
             <div id="tagPaginationBar" class="pt-2"></div>
-
         </main>
     </div>
 
-    <!-- Bottom Nav Mobile -->
     <nav id="appBottomNav"></nav>
 
-    <!-- Script & Mock Data -->
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/pagination.js"></script>
     <script src="../assets/js/sanitize.js"></script>
+    <script src="../assets/js/views-helper.js"></script>
     <script src="../assets/js/layout.js"></script>
 
     <script>
+        const FALLBACK_CATEGORIES = [
+            { id: 1, slug: 'technology', name: 'Công nghệ & AI', is_active: true },
+            { id: 2, slug: 'programming', name: 'Lập trình & Kỹ thuật phần mềm', is_active: true },
+            { id: 3, slug: 'cloud-devops', name: 'Hạ tầng, Cloud & DevOps', is_active: true },
+            { id: 4, slug: 'design-ux', name: 'Thiết kế, Sản phẩm & UX', is_active: true },
+            { id: 5, slug: 'business-finance', name: 'Kinh tế, Tài chính & Khởi nghiệp', is_active: true },
+            { id: 6, slug: 'science-education', name: 'Khoa học & Giáo dục', is_active: true },
+            { id: 7, slug: 'society-policy', name: 'Xã hội, Pháp luật & Chính sách', is_active: true },
+            { id: 8, slug: 'culture-lifestyle', name: 'Văn hóa, Đời sống & Góc nhìn', is_active: true }
+        ];
+
+        const API_BASE = 'http://localhost:3000';
         let selectedCategorySlug = null;
+        let allCategories = [];
+        let allTags = [];
+        let allPosts = [];
+
+        function getPostViews(post) {
+            if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
+            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
+        }
+
+        function sortTrendingPosts(posts) {
+            return [...posts].sort((a, b) => {
+                const viewDiff = getPostViews(b) - getPostViews(a);
+                if (viewDiff !== 0) return viewDiff;
+                return new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0);
+            });
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
-            I18n.ready(() => {
+            I18n.ready(async () => {
                 Layout.renderHeader('appHeader');
                 Layout.renderSidebar('tag', 'appSidebar');
                 Layout.renderBottomNav('tag', 'appBottomNav');
 
                 const urlParams = new URLSearchParams(window.location.search);
                 selectedCategorySlug = urlParams.get('category') || null;
+
+                await loadTagData();
                 renderTagCategoryChips();
                 renderTagPage();
 
-                window.addEventListener('demoStateChanged', () => {
-                    renderTagPage();
-                });
+                window.addEventListener('demoStateChanged', () => renderTagPage());
             });
         });
+
+        async function loadTagData() {
+            const lang = window.I18n ? I18n.getCurrentLang() : 'vi';
+            try {
+                const [catRes, tagRes, postRes] = await Promise.allSettled([
+                    fetch(`${API_BASE}/api/categories`, { cache: 'no-store' }),
+                    fetch(`${API_BASE}/api/tags`, { cache: 'no-store' }),
+                    fetch(`${API_BASE}/posts?lang=${encodeURIComponent(lang)}`, { cache: 'no-store' })
+                ]);
+
+                if (catRes.status === 'fulfilled' && catRes.value.ok) {
+                    const j = await catRes.value.json().catch(() => ({}));
+                    allCategories = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
+                }
+                if (tagRes.status === 'fulfilled' && tagRes.value.ok) {
+                    const j = await tagRes.value.json().catch(() => ({}));
+                    allTags = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
+                }
+                if (postRes.status === 'fulfilled' && postRes.value.ok) {
+                    const j = await postRes.value.json().catch(() => ({}));
+                    allPosts = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
+                }
+            } catch (_) {}
+
+            if (allCategories.length === 0) {
+                const mockCats = (window.MockData?.categories || []).filter(c => c.is_active !== false);
+                allCategories = mockCats.length > 0 ? mockCats : FALLBACK_CATEGORIES;
+            }
+            if (allTags.length === 0) allTags = window.MockData?.tags || [];
+            if (allPosts.length === 0) allPosts = (window.MockData?.posts || []).filter(p => p.status === 'published' && !p.deleted_at);
+        }
 
         function categoryChipClass(slug) {
             return slug === selectedCategorySlug
@@ -100,15 +141,15 @@
 
         function renderTagCategoryChips() {
             const container = document.getElementById('tagCategoryChips');
-            if (!container || !MockData.categories) return;
+            if (!container) return;
 
-            const activeCategories = MockData.categories.filter(c => c.is_active);
+            const activeCategories = allCategories.filter(c => c.is_active !== false && c.is_active !== 0);
             container.innerHTML = `
-                <button onclick="filterTagByCategory(null)" class="${categoryChipClass(null)}">
+                <button type="button" onclick="filterTagByCategory(null)" class="${categoryChipClass(null)}">
                     ${Layout.escapeHtml(I18n.t('common.all_categories'))}
                 </button>
                 ${activeCategories.map(c => `
-                    <button onclick="filterTagByCategory('${c.slug}')" class="${categoryChipClass(c.slug)}">
+                    <button type="button" onclick="filterTagByCategory('${Layout.escapeHtml(c.slug)}')" class="${categoryChipClass(c.slug)}">
                         ${Layout.escapeHtml(c.name)}
                     </button>
                 `).join('')}
@@ -127,99 +168,103 @@
             const listContainer = document.getElementById('tagPostList');
             const paginationBar = document.getElementById('tagPaginationBar');
             const urlParams = new URLSearchParams(window.location.search);
-            const slug = urlParams.get('slug') || 'cong-nghe';
+            const rawSlug = (urlParams.get('slug') || 'trending').trim();
 
-            // 1. Loading
             if (state === 'loading') {
                 if (paginationBar) paginationBar.innerHTML = '';
-                headerBox.innerHTML = `
-                    <div class="animate-pulse space-y-3">
-                        <div class="w-32 h-6 bg-borderDark rounded"></div>
-                        <div class="w-64 h-4 bg-borderDark rounded"></div>
-                    </div>
-                `;
-                listContainer.innerHTML = Array(3).fill(0).map(() => `
-                    <div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse">
-                        <div class="w-2/3 h-5 bg-borderDark rounded"></div>
-                        <div class="w-full h-12 bg-borderDark rounded"></div>
-                    </div>
-                `).join('');
+                headerBox.innerHTML = `<div class="animate-pulse space-y-3"><div class="w-32 h-6 bg-borderDark rounded"></div><div class="w-64 h-4 bg-borderDark rounded"></div></div>`;
+                listContainer.innerHTML = Array(3).fill(0).map(() => `<div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse"><div class="w-2/3 h-5 bg-borderDark rounded"></div><div class="w-full h-12 bg-borderDark rounded"></div></div>`).join('');
                 return;
             }
 
-            // 2. Error
             if (state === 'error') {
                 if (paginationBar) paginationBar.innerHTML = '';
                 headerBox.innerHTML = `<h2 class="text-lg font-bold text-rose-400">${Layout.escapeHtml(I18n.t('tag.error_header'))}</h2>`;
-                listContainer.innerHTML = `
-                    <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
-                        <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
-                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('tag.error_title'))}</h3>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(I18n.t('tag.error_desc'))}</p>
-                        <button onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button>
-                    </div>
-                `;
+                listContainer.innerHTML = `<div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3"><i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i><h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('tag.error_title'))}</h3><p class="text-xs text-gray-400">${Layout.escapeHtml(I18n.t('tag.error_desc'))}</p><button type="button" onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button></div>`;
                 return;
             }
 
-            const tag = MockData.tags.find(t => t.slug === slug);
-            if (!tag) {
-                if (paginationBar) paginationBar.innerHTML = '';
-                headerBox.innerHTML = `
-                    <div class="text-center py-4">
-                        <h1 class="text-xl font-bold text-white mb-2">${Layout.escapeHtml(I18n.t('tag.not_found_title'))}</h1>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(I18n.t('tag.not_found_desc'))}</p>
-                    </div>
-                `;
-                listContainer.innerHTML = '';
-                return;
+            const tag = allTags.find(t => t.slug === rawSlug);
+            const matchedCategory = !tag
+                ? allCategories.find(c => c.slug === rawSlug && c.is_active !== false && c.is_active !== 0)
+                : null;
+            const isTrendingMode = rawSlug === 'trending' || (!tag && !matchedCategory);
+
+            let posts = [...allPosts];
+            let heading = 'Trending Topics';
+            let subtitle = 'Xếp hạng bài viết theo lượt xem cao nhất trên toàn hệ thống.';
+            let badgeText = 'FIRE';
+
+            if (tag) {
+                heading = `# ${tag.name}`;
+                subtitle = tag.description || `Các bài viết gắn thẻ ${tag.name}, sắp xếp theo lượt xem.`;
+                badgeText = '#';
+                posts = posts.filter(p => {
+                    if (Array.isArray(p.tags)) {
+                        return p.tags.some(pt => pt.slug === rawSlug || pt.id === tag.id || pt.name === tag.name);
+                    }
+                    const postIds = (window.MockData?.post_tags || []).filter(pt => pt.tag_id === tag.id).map(pt => pt.post_id);
+                    return postIds.includes(p.id);
+                });
+            } else if (matchedCategory) {
+                heading = matchedCategory.name;
+                subtitle = matchedCategory.description || `Các bài viết thuộc chuyên mục ${matchedCategory.name}, sắp xếp theo lượt xem.`;
+                badgeText = 'CAT';
+                posts = posts.filter(p =>
+                    Number(p.category_id) === Number(matchedCategory.id) ||
+                    String(p.category_id) === String(matchedCategory.id) ||
+                    p.category?.slug === rawSlug ||
+                    p.category_slug === rawSlug
+                );
             }
 
-            // Tìm bài viết có tag này
-            const postIds = MockData.post_tags.filter(pt => pt.tag_id === tag.id).map(pt => pt.post_id);
-            let posts = MockData.posts.filter(p => postIds.includes(p.id) && p.status === 'published' && !p.deleted_at);
-
-            // Lọc thêm theo danh mục đang hoạt động
             if (selectedCategorySlug) {
-                const matchedCategory = MockData.categories.find(c => c.slug === selectedCategorySlug && c.is_active);
-                if (matchedCategory) {
-                    posts = posts.filter(p => p.category_id === matchedCategory.id);
+                const catFilter = allCategories.find(c => c.slug === selectedCategorySlug && c.is_active !== false && c.is_active !== 0);
+                if (catFilter) {
+                    posts = posts.filter(p =>
+                        Number(p.category_id) === Number(catFilter.id) ||
+                        String(p.category_id) === String(catFilter.id) ||
+                        p.category?.slug === selectedCategorySlug ||
+                        p.category_slug === selectedCategorySlug
+                    );
                 }
             }
 
-            // 3. Demo Empty
+            posts = sortTrendingPosts(posts);
             if (state === 'empty') posts = [];
 
-            // Header info
+            const fallbackBanner = (!tag && !matchedCategory && rawSlug !== 'trending')
+                ? `<span class="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">Không khớp thẻ/danh mục "${Layout.escapeHtml(rawSlug)}" — hiển thị Trending theo lượt xem</span>`
+                : '';
+
             headerBox.innerHTML = `
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div class="space-y-1.5">
-                        <div class="flex items-center space-x-2">
-                            <span class="w-8 h-8 rounded-xl bg-substackOrange/10 border border-substackOrange/30 text-substackOrange flex items-center justify-center font-bold">#</span>
-                            <h1 class="text-2xl font-extrabold text-white">${Layout.escapeHtml(tag.name)}</h1>
+                        <div class="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <span class="px-2.5 h-8 rounded-xl bg-substackOrange/10 border border-substackOrange/30 text-substackOrange flex items-center justify-center font-bold text-xs">${isTrendingMode ? '<i class="fa-solid fa-fire"></i>' : badgeText}</span>
+                            <h1 class="text-2xl font-extrabold text-white">${Layout.escapeHtml(heading)}</h1>
+                            ${fallbackBanner}
                         </div>
-                        <p class="text-xs text-gray-400 max-w-md leading-relaxed">${Layout.escapeHtml(tag.description || I18n.t('tag.description', { name: tag.name }))}</p>
+                        <p class="text-xs text-gray-400 max-w-xl leading-relaxed">${Layout.escapeHtml(subtitle)}</p>
                     </div>
                     <div class="flex items-center space-x-3">
-                        <span class="bg-darkBg border border-borderDark px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-300">
-                            ${Layout.escapeHtml(I18n.t('tag.posts_count', { count: posts.length }))}
-                        </span>
-                        <a href="search.html" class="bg-cardBg hover:bg-borderDark border border-borderDark text-xs text-gray-300 px-3 py-1.5 rounded-xl transition">
-                            ${Layout.escapeHtml(I18n.t('tag.all_tags'))}
-                        </a>
+                        <span class="bg-darkBg border border-borderDark px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-300 tabular-nums">${posts.length} bài viết</span>
+                        <a href="search.html?sort=popular" class="bg-cardBg hover:bg-borderDark border border-borderDark text-xs text-gray-300 px-3 py-1.5 rounded-xl transition">Tìm kiếm nâng cao</a>
                     </div>
                 </div>
             `;
 
-            // List posts
             if (posts.length === 0) {
                 if (paginationBar) paginationBar.innerHTML = '';
                 listContainer.innerHTML = `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-3">
                         <i class="fa-regular fa-folder-open text-3xl text-gray-500"></i>
-                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('tag.empty_title'))}</h3>
-                        <p class="text-xs text-gray-400 max-w-sm mx-auto">${Layout.escapeHtml(I18n.t('tag.empty_desc'))}</p>
-                        <a href="index.html" class="inline-block mt-2 text-xs text-substackOrange hover:underline font-medium">${Layout.escapeHtml(I18n.t('tag.back_home'))}</a>
+                        <h3 class="text-sm font-bold text-white">Chưa có bài viết phù hợp</h3>
+                        <p class="text-xs text-gray-400 max-w-sm mx-auto">Thử bỏ bộ lọc danh mục hoặc quay về danh sách Trending.</p>
+                        <div class="flex items-center justify-center gap-3 pt-2">
+                            <button type="button" onclick="filterTagByCategory(null)" class="text-xs text-substackOrange hover:underline font-medium">Xem tất cả danh mục</button>
+                            <a href="tag.html?slug=trending" class="text-xs text-gray-300 hover:underline font-medium">Về Trending</a>
+                        </div>
                     </div>
                 `;
                 return;
@@ -231,54 +276,401 @@
                 pageSize: 10,
                 pageSizeOptions: [10, 20, 50],
                 syncUrl: true,
-                onPageChange: (pagedPosts) => {
-                    listContainer.innerHTML = pagedPosts.map(post => {
-                        const author = MockData.users.find(u => u.id === post.author_id) || {
-                            display_name: I18n.t('common.author'),
-                            handle: 'author',
-                            avatar_url: 'https://i.pravatar.cc/150'
-                        };
-                        const excerpt = Sanitize.text(post.content_html || '');
-                        const category = post.category_id ? MockData.getCategoryById(post.category_id) : null;
+                onPageChange: (pagedPosts, pageInfo) => {
+                    const startIndex = ((pageInfo?.currentPage || 1) - 1) * (pageInfo?.pageSize || 10);
+                    listContainer.innerHTML = pagedPosts.map((post, idx) => {
+                        const rank = startIndex + idx + 1;
+                        const authorName = post.author?.display_name || post.author_name || I18n.t('common.author');
+                        const authorAvatar = post.author?.avatar_url || post.author_avatar || 'https://i.pravatar.cc/150';
+                        const excerpt = Sanitize.text(post.content_html || post.content || '');
+                        const category = post.category || allCategories.find(c => Number(c.id) === Number(post.category_id) || String(c.id) === String(post.category_id)) || null;
+                        const views = getPostViews(post);
 
                         return `
                             <article class="bg-sidebarBg border border-borderDark hover:border-gray-600 rounded-2xl p-4 sm:p-5 transition shadow-sm space-y-3">
-                                <div class="flex items-center space-x-2.5">
-                                    <img src="${Layout.escapeHtml(author.avatar_url)}" alt="${Layout.escapeHtml(author.display_name)}" class="w-7 h-7 rounded-full object-cover">
-                                    <span class="text-xs font-bold text-white">${Layout.escapeHtml(author.display_name)}</span>
-                                    <span class="text-xs text-gray-500">•</span>
-                                    <span class="text-[11px] text-gray-400">${Layout.formatDate(post.published_at)}</span>
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center space-x-2.5 min-w-0">
+                                        <span class="w-6 h-6 rounded-lg bg-substackOrange/15 text-substackOrange font-extrabold text-xs flex items-center justify-center flex-shrink-0 tabular-nums">#${rank}</span>
+                                        <img src="${Layout.escapeHtml(authorAvatar)}" alt="${Layout.escapeHtml(authorName)}" class="w-7 h-7 rounded-full object-cover flex-shrink-0">
+                                        <span class="text-xs font-bold text-white truncate">${Layout.escapeHtml(authorName)}</span>
+                                        <span class="text-xs text-gray-500">•</span>
+                                        <span class="text-[11px] text-gray-400 flex-shrink-0">${Layout.formatDate(post.published_at || post.created_at)}</span>
+                                    </div>
+                                    <span class="text-[11px] text-amber-400 font-semibold tabular-nums flex-shrink-0">
+                                        <i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(views)} lượt xem
+                                    </span>
                                 </div>
 
                                 <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="block group">
-                                    <h3 class="text-base font-bold text-white group-hover:text-substackOrange transition line-clamp-2 leading-snug">
-                                        ${Layout.escapeHtml(post.title)}
-                                    </h3>
-                                    <p class="text-xs sm:text-sm text-gray-300 line-clamp-2 mt-1 leading-relaxed">
-                                        ${Layout.escapeHtml(excerpt)}
-                                    </p>
+                                    <h3 class="text-base font-bold text-white group-hover:text-substackOrange transition line-clamp-2 leading-snug">${Layout.escapeHtml(post.title)}</h3>
+                                    <p class="text-xs sm:text-sm text-gray-300 line-clamp-2 mt-1 leading-relaxed">${Layout.escapeHtml(excerpt)}</p>
                                 </a>
 
                                 <div class="flex items-center justify-between text-xs text-gray-400 pt-1">
-                                    <div class="flex items-center space-x-2 flex-wrap">
-                                        ${category ? `
-                                            <span class="text-[10px] text-substackOrange bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full font-semibold">
-                                                <i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(category.name)}
-                                            </span>
-                                        ` : ''}
-                                        <span class="text-[11px] text-gray-500">
-                                            <i class="fa-regular fa-eye mr-1"></i>${Layout.escapeHtml(I18n.t('home.views', { count: Layout.formatNumber(post.views_count) }))}
-                                        </span>
+                                    <div>
+                                        ${category ? `<span class="text-[10px] text-substackOrange bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full font-semibold"><i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(category.name)}</span>` : ''}
                                     </div>
-                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="text-substackOrange hover:underline font-medium">
-                                        ${Layout.escapeHtml(I18n.t('tag.read'))} <i class="fa-solid fa-arrow-right text-[10px] ml-1"></i>
-                                    </a>
+                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="text-substackOrange hover:underline font-medium">Đọc bài <i class="fa-solid fa-arrow-right text-[10px] ml-1"></i></a>
                                 </div>
                             </article>
                         `;
                     }).join('');
                 }
             });
+        }
+    </script>
+</body>
+</html>
+```[cite: 6, 12]
+
+### 3. `frontend/pages/search.html`
+```html
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="search.page_title">Tìm kiếm & Khám phá bài viết | Substack</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#121212',
+                        sidebarBg: '#181818',
+                        cardBg: '#1e1e1e',
+                        substackOrange: '#ff6719',
+                        substackOrangeHover: '#e05b15',
+                        borderDark: '#2a2a2a'
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="../styles/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
+
+    <header id="appHeader"></header>
+
+    <div class="flex flex-1 w-full max-w-7xl mx-auto min-w-0">
+        <aside id="appSidebar"></aside>
+
+        <main class="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-6xl w-full">
+            <div class="space-y-5">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-white mb-1.5" data-i18n="search.title">Tìm kiếm & Khám phá</h1>
+                    <p class="text-xs sm:text-sm text-gray-400" data-i18n="search.subtitle">Khám phá các bài phân tích chuyên sâu, tác giả và chủ đề nổi bật trên toàn hệ thống.</p>
+                </div>
+
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-gray-400 text-sm"></i>
+                    <input type="text" id="searchInput" placeholder="Nhập từ khóa tìm kiếm (tiêu đề, nội dung, tên tác giả)..." data-i18n-placeholder="search.input_placeholder" class="w-full bg-sidebarBg border border-borderDark focus:border-substackOrange rounded-2xl pl-11 pr-24 py-3 text-sm text-white placeholder-gray-500 focus:outline-none shadow-md transition">
+                    <button type="button" onclick="executeSearch()" class="absolute right-2 top-2 bg-substackOrange hover:bg-substackOrangeHover text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition shadow" data-i18n="common.search">Tìm kiếm</button>
+                </div>
+
+                <div class="space-y-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-500 block" data-i18n="home.categories_label">Danh mục:</span>
+                    <div id="searchCategoryChips" class="flex flex-wrap gap-2 text-xs"></div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-borderDark pb-3">
+                    <div id="searchResultStats" class="text-xs text-gray-400 font-medium" data-i18n="search.result_all">Đang hiển thị tất cả bài viết đã xuất bản</div>
+                    <div class="flex flex-wrap items-center gap-3 text-xs">
+                        <div class="flex items-center space-x-1.5">
+                            <span class="text-gray-500" data-i18n="search.tags_label">Chủ đề:</span>
+                            <select id="tagSelect" onchange="onTagSelectChange(this.value)" class="bg-cardBg border border-borderDark rounded-lg px-2.5 py-1 text-gray-300 focus:outline-none focus:border-substackOrange">
+                                <option value="">Tất cả chủ đề</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-1.5">
+                            <span class="text-gray-500" data-i18n="search.sort_label">Sắp xếp:</span>
+                            <select id="sortSelect" onchange="executeSearch()" class="bg-cardBg border border-borderDark rounded-lg px-2.5 py-1 text-gray-300 focus:outline-none focus:border-substackOrange">
+                                <option value="newest" data-i18n="search.sort_newest">Mới nhất</option>
+                                <option value="popular" data-i18n="search.sort_popular">Đọc nhiều nhất</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="searchResultsList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                <div id="searchPaginationBar" class="pt-2"></div>
+            </div>
+        </main>
+    </div>
+
+    <nav id="appBottomNav"></nav>
+
+    <script src="../assets/js/mock-data.js"></script>
+    <script src="../assets/js/i18n.js"></script>
+    <script src="../assets/js/validators.js"></script>
+    <script src="../assets/js/pagination.js"></script>
+    <script src="../assets/js/sanitize.js"></script>
+    <script src="../assets/js/views-helper.js"></script>
+    <script src="../assets/js/layout.js"></script>
+
+    <script>
+        const FALLBACK_CATEGORIES = [
+            { id: 1, slug: 'technology', name: 'Công nghệ & AI', is_active: true },
+            { id: 2, slug: 'programming', name: 'Lập trình & Kỹ thuật phần mềm', is_active: true },
+            { id: 3, slug: 'cloud-devops', name: 'Hạ tầng, Cloud & DevOps', is_active: true },
+            { id: 4, slug: 'design-ux', name: 'Thiết kế, Sản phẩm & UX', is_active: true },
+            { id: 5, slug: 'business-finance', name: 'Kinh tế, Tài chính & Khởi nghiệp', is_active: true },
+            { id: 6, slug: 'science-education', name: 'Khoa học & Giáo dục', is_active: true },
+            { id: 7, slug: 'society-policy', name: 'Xã hội, Pháp luật & Chính sách', is_active: true },
+            { id: 8, slug: 'culture-lifestyle', name: 'Văn hóa, Đời sống & Góc nhìn', is_active: true }
+        ];
+
+        const API_BASE = 'http://localhost:3000';
+        let selectedTagSlug = null;
+        let selectedCategorySlug = null;
+        let allCategories = [];
+        let allTags = [];
+        let allPosts = [];
+
+        function getPostViews(post) {
+            if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
+            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            I18n.ready(async () => {
+                Layout.renderHeader('appHeader');
+                Layout.renderSidebar('search', 'appSidebar');
+                Layout.renderBottomNav('search', 'appBottomNav');
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const initialQuery = urlParams.get('q') || '';
+                const initialSort = urlParams.get('sort') || 'newest';
+                selectedTagSlug = urlParams.get('tag') || null;
+                selectedCategorySlug = urlParams.get('category') || null;
+
+                if (initialQuery) document.getElementById('searchInput').value = initialQuery;
+                if (['newest', 'popular'].includes(initialSort)) document.getElementById('sortSelect').value = initialSort;
+
+                await loadSearchData();
+                renderTagOptions();
+                renderCategoryChips();
+                executeSearch(false);
+
+                document.getElementById('searchInput').addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') executeSearch();
+                });
+
+                window.addEventListener('demoStateChanged', () => executeSearch());
+            });
+        });
+
+        async function loadSearchData() {
+            const lang = window.I18n ? I18n.getCurrentLang() : 'vi';
+            try {
+                const [catRes, tagRes, postRes] = await Promise.allSettled([
+                    fetch(`${API_BASE}/api/categories`, { cache: 'no-store' }),
+                    fetch(`${API_BASE}/api/tags`, { cache: 'no-store' }),
+                    fetch(`${API_BASE}/posts?lang=${encodeURIComponent(lang)}`, { cache: 'no-store' })
+                ]);
+
+                if (catRes.status === 'fulfilled' && catRes.value.ok) {
+                    const j = await catRes.value.json().catch(() => ({}));
+                    allCategories = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
+                }
+                if (tagRes.status === 'fulfilled' && tagRes.value.ok) {
+                    const j = await tagRes.value.json().catch(() => ({}));
+                    allTags = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
+                }
+                if (postRes.status === 'fulfilled' && postRes.value.ok) {
+                    const j = await postRes.value.json().catch(() => ({}));
+                    allPosts = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
+                }
+            } catch (_) {}
+
+            if (allCategories.length === 0) {
+                const mockCats = (window.MockData?.categories || []).filter(c => c.is_active !== false);
+                allCategories = mockCats.length > 0 ? mockCats : FALLBACK_CATEGORIES;
+            }
+            if (allTags.length === 0) allTags = window.MockData?.tags || [];
+            if (allPosts.length === 0) allPosts = (window.MockData?.posts || []).filter(p => p.status === 'published' && !p.deleted_at);
+        }
+
+        function renderTagOptions() {
+            const select = document.getElementById('tagSelect');
+            if (!select) return;
+            select.innerHTML = `
+                <option value="">${Layout.escapeHtml(I18n.t('common.all'))}</option>
+                ${allTags.map(t => `<option value="${Layout.escapeHtml(t.slug)}" ${selectedTagSlug === t.slug ? 'selected' : ''}># ${Layout.escapeHtml(t.name)}</option>`).join('')}
+            `;
+        }
+
+        function onTagSelectChange(slug) {
+            selectedTagSlug = slug || null;
+            executeSearch();
+        }
+
+        function categoryChipClass(slug) {
+            return slug === selectedCategorySlug
+                ? 'px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white transition font-medium'
+                : 'px-3.5 py-1.5 rounded-full border border-borderDark bg-cardBg text-gray-300 hover:border-substackOrange transition font-medium';
+        }
+
+        function renderCategoryChips() {
+            const container = document.getElementById('searchCategoryChips');
+            if (!container) return;
+            const activeCategories = allCategories.filter(c => c.is_active !== false && c.is_active !== 0);
+            container.innerHTML = `
+                <button type="button" onclick="toggleCategoryFilter(null)" class="${categoryChipClass(null)}">${Layout.escapeHtml(I18n.t('common.all_categories'))}</button>
+                ${activeCategories.map(c => `<button type="button" onclick="toggleCategoryFilter('${Layout.escapeHtml(c.slug)}')" class="${categoryChipClass(c.slug)}">${Layout.escapeHtml(c.name)}</button>`).join('')}
+            `;
+        }
+
+        function toggleCategoryFilter(slug) {
+            selectedCategorySlug = slug;
+            renderCategoryChips();
+            executeSearch();
+        }
+
+        function executeSearch(resetPage = true) {
+            const state = Layout.getDemoState();
+            const container = document.getElementById('searchResultsList');
+            const paginationBar = document.getElementById('searchPaginationBar');
+            const stats = document.getElementById('searchResultStats');
+            const searchInputEl = document.getElementById('searchInput');
+
+            const htmlErr = Validators.validateField(searchInputEl, { noHtml: true });
+            if (htmlErr) {
+                searchInputEl.focus();
+                return;
+            }
+
+            if (resetPage) {
+                const url = new URL(window.location.href);
+                if (url.searchParams.has('page')) {
+                    url.searchParams.delete('page');
+                    window.history.replaceState({}, '', url.toString());
+                }
+            }
+
+            const query = (searchInputEl.value || '').trim().toLowerCase();
+            const sortBy = document.getElementById('sortSelect').value;
+
+            if (state === 'loading') {
+                if (paginationBar) paginationBar.innerHTML = '';
+                stats.textContent = I18n.t('search.loading');
+                container.innerHTML = Array(4).fill(0).map(() => `<div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse"><div class="w-1/2 h-5 bg-borderDark rounded"></div><div class="w-full h-12 bg-borderDark rounded"></div></div>`).join('');
+                return;
+            }
+
+            if (state === 'error') {
+                if (paginationBar) paginationBar.innerHTML = '';
+                stats.textContent = I18n.t('search.error_stats');
+                container.innerHTML = `<div class="col-span-full bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3"><i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i><h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('search.error_title'))}</h3><button type="button" onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs font-semibold px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button></div>`;
+                return;
+            }
+
+            let results = [...allPosts];
+            if (state === 'empty') {
+                results = [];
+            } else {
+                if (selectedTagSlug) {
+                    const tagObj = allTags.find(t => t.slug === selectedTagSlug);
+                    if (tagObj) {
+                        results = results.filter(p => {
+                            if (Array.isArray(p.tags)) return p.tags.some(pt => pt.slug === selectedTagSlug || pt.id === tagObj.id || pt.name === tagObj.name);
+                            const postIdsWithTag = (window.MockData?.post_tags || []).filter(pt => pt.tag_id === tagObj.id).map(pt => pt.post_id);
+                            return postIdsWithTag.includes(p.id);
+                        });
+                    }
+                }
+
+                if (selectedCategorySlug) {
+                    const catObj = allCategories.find(c => c.slug === selectedCategorySlug);
+                    if (catObj) {
+                        results = results.filter(p =>
+                            Number(p.category_id) === Number(catObj.id) ||
+                            String(p.category_id) === String(catObj.id) ||
+                            p.category?.slug === selectedCategorySlug ||
+                            p.category_slug === selectedCategorySlug
+                        );
+                    }
+                }
+
+                if (query) {
+                    results = results.filter(p => {
+                        const authorName = String(p.author?.display_name || p.author_name || '').toLowerCase();
+                        const authorHandle = String(p.author?.handle || p.author_handle || '').toLowerCase();
+                        const textBody = Sanitize.text(p.content_html || p.content || '').toLowerCase();
+                        return String(p.title || '').toLowerCase().includes(query) || textBody.includes(query) || authorName.includes(query) || authorHandle.includes(query);
+                    });
+                }
+
+                if (sortBy === 'popular') {
+                    results.sort((a, b) => getPostViews(b) - getPostViews(a) || new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at));
+                } else {
+                    results.sort((a, b) => new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at));
+                }
+            }
+
+            if (results.length === 0) {
+                if (paginationBar) paginationBar.innerHTML = '';
+                stats.textContent = I18n.t('search.zero_results');
+                container.innerHTML = `<div class="col-span-full bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-3"><i class="fa-solid fa-magnifying-glass text-2xl text-gray-400"></i><h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('search.empty_title'))}</h3><button type="button" onclick="resetSearch()" class="text-xs text-substackOrange font-medium hover:underline">${Layout.escapeHtml(I18n.t('search.empty_clear'))}</button></div>`;
+                return;
+            }
+
+            stats.textContent = I18n.t('search.results_count', { count: results.length });
+
+            Pagination.render({
+                container: paginationBar,
+                items: results,
+                pageSize: 10,
+                pageSizeOptions: [10, 20, 50],
+                syncUrl: true,
+                onPageChange: (pagedResults) => {
+                    container.innerHTML = pagedResults.map(post => {
+                        const authorName = post.author?.display_name || post.author_name || I18n.t('common.author');
+                        const authorAvatar = post.author?.avatar_url || post.author_avatar || 'https://i.pravatar.cc/150';
+                        const excerpt = Sanitize.text(post.content_html || post.content || '');
+                        const postCategory = post.category || allCategories.find(c => Number(c.id) === Number(post.category_id)) || null;
+                        const postTags = Array.isArray(post.tags) ? post.tags : [];
+                        const views = getPostViews(post);
+
+                        return `
+                            <div class="bg-sidebarBg border border-borderDark hover:border-gray-600 rounded-2xl p-4 sm:p-5 transition shadow-sm flex flex-col justify-between space-y-3">
+                                <div class="space-y-3">
+                                    <div class="flex items-center space-x-2.5">
+                                        <img src="${Layout.escapeHtml(authorAvatar)}" alt="${Layout.escapeHtml(authorName)}" class="w-7 h-7 rounded-full object-cover flex-shrink-0">
+                                        <span class="text-xs font-bold text-white truncate">${Layout.escapeHtml(authorName)}</span>
+                                        <span class="text-xs text-gray-500">•</span>
+                                        <span class="text-[11px] text-gray-400 flex-shrink-0">${Layout.formatDate(post.published_at || post.created_at)}</span>
+                                    </div>
+                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="block group">
+                                        <h3 class="text-base font-bold text-white group-hover:text-substackOrange transition line-clamp-2 leading-snug">${Layout.escapeHtml(post.title)}</h3>
+                                        <p class="text-xs sm:text-sm text-gray-300 line-clamp-3 mt-1 leading-relaxed">${Layout.escapeHtml(excerpt)}</p>
+                                    </a>
+                                </div>
+                                <div class="flex items-center justify-between text-xs text-gray-400 pt-2 border-t border-borderDark/60">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        ${postCategory ? `<span class="bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full text-[10px] text-substackOrange font-semibold"><i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(postCategory.name)}</span>` : ''}
+                                        ${postTags.slice(0, 2).map(t => `<span class="bg-cardBg border border-borderDark px-2 py-0.5 rounded-full text-[10px] text-gray-300"># ${Layout.escapeHtml(t.name)}</span>`).join('')}
+                                    </div>
+                                    <span class="text-[11px] text-gray-500 flex-shrink-0 tabular-nums"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(views)}</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            });
+        }
+
+        function resetSearch() {
+            document.getElementById('searchInput').value = '';
+            selectedTagSlug = null;
+            selectedCategorySlug = null;
+            renderTagOptions();
+            renderCategoryChips();
+            executeSearch();
         }
     </script>
 </body>

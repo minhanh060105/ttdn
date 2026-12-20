@@ -37,7 +37,7 @@
 
         <!-- Main Editor -->
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-4xl mx-auto w-full space-y-6">
-            
+
             <!-- Top bar của Editor -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-borderDark pb-4">
                 <div class="flex items-center space-x-3">
@@ -50,7 +50,11 @@
                     </div>
                 </div>
 
-                <div class="flex items-center space-x-2.5">
+                <div class="flex items-center flex-wrap gap-2">
+                    <button type="button" onclick="saveLocalDraft(true)" class="bg-darkBg hover:bg-cardBg border border-borderDark text-gray-300 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition flex items-center space-x-1.5">
+                        <i class="fa-regular fa-bookmark"></i>
+                        <span>Lưu nháp máy</span>
+                    </button>
                     <button type="button" onclick="savePost('draft')" class="bg-cardBg hover:bg-borderDark border border-borderDark text-gray-200 text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-1.5">
                         <i class="fa-regular fa-floppy-disk"></i>
                         <span>Lưu nháp</span>
@@ -59,6 +63,28 @@
                         <i class="fa-solid fa-paper-plane"></i>
                         <span id="submitReviewBtnText">Gửi duyệt bài</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- Thanh Tab chính của Editor -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-sidebarBg border border-borderDark rounded-2xl p-1.5 text-xs">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button type="button" id="tab-write" onclick="switchPageTab('write')" class="px-4 py-2 rounded-xl bg-substackOrange text-white font-semibold transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-pen-nib"></i>
+                        <span>Soạn thảo</span>
+                    </button>
+                    <button type="button" id="tab-preview" onclick="switchPageTab('preview')" class="px-4 py-2 rounded-xl text-gray-300 hover:bg-cardBg hover:text-white font-medium transition flex items-center space-x-1.5">
+                        <i class="fa-regular fa-eye"></i>
+                        <span>Xem trước bài</span>
+                    </button>
+                    <button type="button" id="tab-drafts" onclick="switchPageTab('drafts')" class="px-4 py-2 rounded-xl text-gray-300 hover:bg-cardBg hover:text-white font-medium transition flex items-center space-x-1.5">
+                        <i class="fa-regular fa-folder-open"></i>
+                        <span>Bản nháp</span>
+                        <span id="localDraftCountBadge" class="bg-darkBg border border-borderDark text-[10px] px-1.5 py-0.5 rounded-full tabular-nums">0</span>
+                    </button>
+                </div>
+                <div id="editorWordStats" class="px-3 text-[11px] text-gray-400 tabular-nums">
+                    0 từ • ~1 phút đọc
                 </div>
             </div>
 
@@ -72,8 +98,8 @@
                 <p class="text-rose-300">Vui lòng điều chỉnh lại tiêu đề, nội dung hoặc gỡ bỏ các yếu tố vi phạm theo yêu cầu ở trên trước khi bấm "Gửi duyệt bài" lại.</p>
             </div>
 
-            <!-- Form Soạn Thảo -->
-            <div class="space-y-5">
+            <!-- TAB 1: SOẠN THẢO -->
+            <div id="panel-write" class="space-y-5">
                 <!-- Tiêu đề -->
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Tiêu đề bài viết *</label>
@@ -88,7 +114,7 @@
                     <button type="button" onclick="regenerateSlug()" class="text-gray-400 hover:text-white text-xs" title="Tạo lại từ tiêu đề"><i class="fa-solid fa-rotate"></i></button>
                 </div>
 
-                <!-- Cấu hình bài viết (Ngôn ngữ & Nhóm chuyên mục) -->
+                <!-- Cấu hình bài viết (Ngôn ngữ & Chuyên mục) -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-sidebarBg p-4 rounded-2xl border border-borderDark text-xs">
                     <div>
                         <label class="block text-gray-400 font-semibold mb-1">Ngôn ngữ bài viết *</label>
@@ -98,12 +124,16 @@
                     </div>
 
                     <div>
-                        <label class="block text-gray-400 font-semibold mb-1">Nhóm bài viết (Group ID / Danh mục)</label>
+                        <label class="block text-gray-400 font-semibold mb-1">Chuyên mục (Danh mục chính) *</label>
                         <select id="postGroupSelect" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
-                            <option value="101">Nhóm 101: Chuyên mục Công nghệ</option>
-                            <option value="102">Nhóm 102: Chuyên mục Hạ tầng & Cloud</option>
-                            <option value="103">Nhóm 103: Chuyên mục Design & UX</option>
-                            <option value="104">Nhóm 104: Kiến thức tổng quát</option>
+                            <option value="technology" data-category-id="1">Công nghệ & AI</option>
+                            <option value="programming" data-category-id="2">Lập trình & Kỹ thuật phần mềm</option>
+                            <option value="cloud-devops" data-category-id="3">Hạ tầng, Cloud & DevOps</option>
+                            <option value="design-ux" data-category-id="4">Thiết kế, Sản phẩm & UX</option>
+                            <option value="business-finance" data-category-id="5">Kinh tế, Tài chính & Khởi nghiệp</option>
+                            <option value="science-education" data-category-id="6">Khoa học & Giáo dục</option>
+                            <option value="society-policy" data-category-id="7">Xã hội, Pháp luật & Chính sách</option>
+                            <option value="culture-lifestyle" data-category-id="8">Văn hóa, Đời sống & Góc nhìn</option>
                         </select>
                     </div>
                 </div>
@@ -160,7 +190,7 @@
                             <button type="button" onclick="insertTag('<p>', '</p>')" class="p-1.5 px-2 hover:bg-borderDark rounded text-gray-300" title="Đoạn văn">P</button>
                         </div>
 
-                        <!-- Chuyển đổi Soạn / Xem trước -->
+                        <!-- Chuyển đổi Soạn / Xem trước nhanh -->
                         <div class="flex space-x-1 bg-darkBg p-0.5 rounded-lg border border-borderDark">
                             <button type="button" id="modeEditBtn" onclick="switchEditorMode('edit')" class="px-3 py-1 rounded-md bg-substackOrange text-white font-medium transition">
                                 <i class="fa-solid fa-code mr-1"></i> Soạn thảo
@@ -173,7 +203,7 @@
 
                     <!-- Vùng Textarea Soạn Thảo -->
                     <div id="editorEditPane" class="p-4">
-                        <textarea id="postContent" rows="14" placeholder="Viết nội dung bài viết bằng HTML hoặc văn bản tại đây..." class="w-full bg-transparent border-none text-sm text-gray-200 focus:outline-none resize-y leading-relaxed font-sans"></textarea>
+                        <textarea id="postContent" rows="14" oninput="updateWordStats()" placeholder="Viết nội dung bài viết bằng HTML hoặc văn bản tại đây..." class="w-full bg-transparent border-none text-sm text-gray-200 focus:outline-none resize-y leading-relaxed font-sans"></textarea>
                     </div>
 
                     <!-- Vùng Xem trước Preview -->
@@ -181,6 +211,29 @@
                         <!-- Preview HTML -->
                     </div>
                 </div>
+            </div>
+
+            <!-- TAB 2: XEM TRƯỚC BÀI ĐẦY ĐỦ -->
+            <div id="panel-preview" class="hidden bg-sidebarBg border border-borderDark rounded-2xl p-6 sm:p-8 space-y-5 shadow-sm">
+                <div class="flex items-center justify-between border-b border-borderDark pb-3 text-xs text-gray-400">
+                    <span class="font-semibold text-substackOrange uppercase tracking-wider">Bản xem trước bài viết</span>
+                    <button type="button" onclick="switchPageTab('write')" class="text-gray-300 hover:text-white underline">Quay lại soạn thảo</button>
+                </div>
+                <div id="fullArticlePreview" class="space-y-4"></div>
+            </div>
+
+            <!-- TAB 3: BẢN NHÁP CỤC BỘ -->
+            <div id="panel-drafts" class="hidden bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-4 shadow-sm">
+                <div class="flex items-center justify-between border-b border-borderDark pb-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-white">Bản nháp lưu trên trình duyệt</h2>
+                        <p class="text-xs text-gray-400">Dùng để khôi phục nhanh nếu bạn chưa muốn gửi lên máy chủ.</p>
+                    </div>
+                    <button type="button" onclick="saveLocalDraft(true)" class="bg-cardBg hover:bg-borderDark border border-borderDark text-xs text-white px-3 py-1.5 rounded-xl transition">
+                        + Lưu bản hiện tại
+                    </button>
+                </div>
+                <div id="localDraftsList" class="space-y-3 text-xs"></div>
             </div>
 
         </main>
@@ -196,9 +249,29 @@
     <script src="../assets/js/posts-api.js"></script>
 
     <script>
-        const API_BASE_URL = 'http://localhost:3000/api';
+        const LOCAL_DRAFTS_KEY = 'substack_editor_local_drafts_v1';
+        const FALLBACK_LANGUAGES = [
+            { id: 1, name: 'Tiếng Việt', code: 'vi', is_active: true },
+            { id: 2, name: 'English', code: 'en', is_active: true }
+        ];
+        const FALLBACK_TAGS = [
+            { id: 1, name: 'AI & LLM' },
+            { id: 2, name: 'Node.js & NestJS' },
+            { id: 3, name: 'Database & SQL' },
+            { id: 4, name: 'Frontend & UI' },
+            { id: 5, name: 'Cloud & DevOps' },
+            { id: 6, name: 'Bảo mật' },
+            { id: 7, name: 'Kiểm duyệt nội dung' },
+            { id: 8, name: 'Sản phẩm' },
+            { id: 9, name: 'Khởi nghiệp' },
+            { id: 10, name: 'Kinh tế vĩ mô' },
+            { id: 11, name: 'An sinh & Xã hội' },
+            { id: 12, name: 'Sự nghiệp & Học tập' }
+        ];
+
         let editingPostId = null;
         let selectedTagIds = [];
+        let currentPageTab = 'write';
 
         document.addEventListener('DOMContentLoaded', async () => {
             if (window.Layout && typeof window.Layout.syncSession === 'function') {
@@ -210,8 +283,173 @@
 
             renderLanguages();
             renderTagCheckboxes();
-            checkEditMode();
+            await checkEditMode();
+            updateWordStats();
+            renderLocalDrafts();
         });
+
+        function switchPageTab(tab) {
+            currentPageTab = tab;
+            const tabs = ['write', 'preview', 'drafts'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                const panel = document.getElementById(`panel-${t}`);
+                if (btn) {
+                    btn.className = t === tab
+                        ? 'px-4 py-2 rounded-xl bg-substackOrange text-white font-semibold transition flex items-center space-x-1.5'
+                        : 'px-4 py-2 rounded-xl text-gray-300 hover:bg-cardBg hover:text-white font-medium transition flex items-center space-x-1.5';
+                }
+                if (panel) {
+                    panel.classList.toggle('hidden', t !== tab);
+                }
+            });
+
+            if (tab === 'preview') {
+                renderFullArticlePreview();
+            } else if (tab === 'drafts') {
+                renderLocalDrafts();
+            }
+        }
+
+        function updateWordStats() {
+            const raw = (document.getElementById('postContent')?.value || '').replace(/<[^>]*>?/gm, ' ').trim();
+            const words = raw ? raw.split(/\s+/).length : 0;
+            const minutes = Math.max(1, Math.ceil(words / 200));
+            const el = document.getElementById('editorWordStats');
+            if (el) el.textContent = `${words} từ • ~${minutes} phút đọc`;
+        }
+
+        function renderFullArticlePreview() {
+            const container = document.getElementById('fullArticlePreview');
+            if (!container) return;
+
+            const title = (document.getElementById('postTitle')?.value || '').trim() || 'Chưa có tiêu đề';
+            const slug = (document.getElementById('postSlug')?.value || '').trim() || 'duong-dan-bai-viet';
+            const cover = (document.getElementById('postThumbnail')?.value || '').trim();
+            const content = (document.getElementById('postContent')?.value || '').trim() || '<p class="text-gray-500 italic">Chưa có nội dung bài viết.</p>';
+            const user = Layout.getCurrentUser();
+            const catSelect = document.getElementById('postGroupSelect');
+            const catName = catSelect?.options[catSelect.selectedIndex]?.text || '';
+
+            container.innerHTML = `
+                <div class="space-y-2">
+                    ${catName ? `<span class="inline-block bg-substackOrange/15 border border-substackOrange/40 text-substackOrange text-[11px] font-semibold px-2.5 py-0.5 rounded-full">${Layout.escapeHtml(catName)}</span>` : ''}
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-white leading-snug">${Layout.escapeHtml(title)}</h2>
+                    <div class="flex items-center space-x-2 text-xs text-gray-400">
+                        <span>${Layout.escapeHtml(user?.display_name || 'Tác giả')}</span>
+                        <span>•</span>
+                        <span class="font-mono text-gray-500">/${Layout.escapeHtml(slug)}</span>
+                    </div>
+                </div>
+                ${cover ? `
+                    <div class="rounded-2xl overflow-hidden aspect-video max-h-80 border border-borderDark bg-darkBg">
+                        <img src="${Layout.escapeHtml(cover)}" alt="${Layout.escapeHtml(title)}" class="w-full h-full object-cover">
+                    </div>
+                ` : ''}
+                <div class="prose prose-invert max-w-none text-sm sm:text-base text-gray-200 leading-relaxed">
+                    ${content}
+                </div>
+            `;
+        }
+
+        function getLocalDrafts() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(LOCAL_DRAFTS_KEY) || '[]');
+                return Array.isArray(raw) ? raw : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function updateDraftBadge() {
+            const badge = document.getElementById('localDraftCountBadge');
+            if (badge) badge.textContent = String(getLocalDrafts().length);
+        }
+
+        function saveLocalDraft(showToast = false) {
+            const title = (document.getElementById('postTitle')?.value || '').trim();
+            const content = (document.getElementById('postContent')?.value || '').trim();
+            if (!title && !content) {
+                if (showToast) Layout.showToast('Chưa có tiêu đề hoặc nội dung để lưu nháp máy.', 'warning');
+                return;
+            }
+
+            const draft = {
+                id: editingPostId ? `edit-${editingPostId}` : 'new-draft',
+                title: title || 'Bản nháp chưa đặt tên',
+                slug: (document.getElementById('postSlug')?.value || '').trim() || generateSlug(title),
+                language_id: document.getElementById('postLanguageSelect')?.value || '1',
+                category_slug: document.getElementById('postGroupSelect')?.value || 'technology',
+                cover_image: (document.getElementById('postThumbnail')?.value || '').trim(),
+                content_html: content,
+                tag_ids: [...selectedTagIds],
+                updated_at: new Date().toISOString()
+            };
+
+            const drafts = getLocalDrafts().filter(d => d.id !== draft.id);
+            drafts.unshift(draft);
+            localStorage.setItem(LOCAL_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 10)));
+            updateDraftBadge();
+            renderLocalDrafts();
+
+            if (showToast) {
+                Layout.showToast('Đã lưu bản nháp trên trình duyệt.', 'success');
+            }
+        }
+
+        function loadLocalDraft(draftId) {
+            const draft = getLocalDrafts().find(d => d.id === draftId);
+            if (!draft) return;
+
+            document.getElementById('postTitle').value = draft.title || '';
+            document.getElementById('postSlug').value = draft.slug || '';
+            document.getElementById('postLanguageSelect').value = draft.language_id || '1';
+            document.getElementById('postGroupSelect').value = draft.category_slug || 'technology';
+            document.getElementById('postThumbnail').value = draft.cover_image || '';
+            handleCoverUrlChange(draft.cover_image || '');
+            document.getElementById('postContent').value = draft.content_html || '';
+
+            selectedTagIds = Array.isArray(draft.tag_ids) ? [...draft.tag_ids] : [];
+            document.querySelectorAll('#editorTagCheckboxes input').forEach(cb => {
+                cb.checked = selectedTagIds.includes(parseInt(cb.value, 10));
+            });
+
+            updateWordStats();
+            switchPageTab('write');
+            Layout.showToast('Đã khôi phục bản nháp.', 'info');
+        }
+
+        function deleteLocalDraft(draftId) {
+            const drafts = getLocalDrafts().filter(d => d.id !== draftId);
+            localStorage.setItem(LOCAL_DRAFTS_KEY, JSON.stringify(drafts));
+            updateDraftBadge();
+            renderLocalDrafts();
+        }
+
+        function renderLocalDrafts() {
+            updateDraftBadge();
+            const container = document.getElementById('localDraftsList');
+            if (!container) return;
+
+            const drafts = getLocalDrafts();
+            if (drafts.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 py-4 text-center">Chưa có bản nháp nào lưu trên trình duyệt.</p>';
+                return;
+            }
+
+            container.innerHTML = drafts.map(d => `
+                <div class="bg-darkBg border border-borderDark rounded-xl p-3.5 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="font-bold text-white truncate">${Layout.escapeHtml(d.title)}</p>
+                        <p class="text-[11px] text-gray-500">Cập nhật: ${Layout.formatDate(d.updated_at)}</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <button type="button" onclick="loadLocalDraft('${Layout.escapeHtml(d.id)}')" class="px-3 py-1.5 rounded-lg bg-substackOrange text-white font-semibold hover:bg-substackOrangeHover">Mở</button>
+                        <button type="button" onclick="deleteLocalDraft('${Layout.escapeHtml(d.id)}')" class="px-2.5 py-1.5 rounded-lg bg-cardBg border border-borderDark text-rose-400 hover:bg-borderDark">Xóa</button>
+                    </div>
+                </div>
+            `).join('');
+        }
 
         function handleCoverUrlChange(url) {
             const previewBox = document.getElementById('coverImagePreviewBox');
@@ -259,20 +497,23 @@
 
         function renderLanguages() {
             const select = document.getElementById('postLanguageSelect');
-            if (!select || !window.MockData?.languages) return;
-            select.innerHTML = MockData.languages
-                .filter(l => l.is_active)
-                .map(l => `<option value="${l.id}">${l.name} (${l.code.toUpperCase()})</option>`)
-                .join('');
+            if (!select) return;
+            const list = (window.MockData?.languages && window.MockData.languages.length > 0)
+                ? window.MockData.languages.filter(l => l.is_active !== false)
+                : FALLBACK_LANGUAGES;
+            select.innerHTML = list.map(l => `<option value="${l.id}">${l.name} (${String(l.code || '').toUpperCase()})</option>`).join('');
         }
 
         function renderTagCheckboxes() {
             const container = document.getElementById('editorTagCheckboxes');
-            if (!container || !window.MockData?.tags) return;
-            container.innerHTML = MockData.tags.map(t => `
+            if (!container) return;
+            const tags = (window.MockData?.tags && window.MockData.tags.length > 0)
+                ? window.MockData.tags
+                : FALLBACK_TAGS;
+            container.innerHTML = tags.map(t => `
                 <label class="flex items-center space-x-1.5 px-3 py-1.5 bg-cardBg border border-borderDark rounded-xl cursor-pointer hover:border-substackOrange transition">
                     <input type="checkbox" value="${t.id}" onchange="handleTagToggle(${t.id}, this.checked)" class="rounded text-substackOrange bg-darkBg border-borderDark">
-                    <span class="text-gray-300"># ${t.name}</span>
+                    <span class="text-gray-300"># ${Layout.escapeHtml(t.name)}</span>
                 </label>
             `).join('');
         }
@@ -282,6 +523,23 @@
                 if (!selectedTagIds.includes(tagId)) selectedTagIds.push(tagId);
             } else {
                 selectedTagIds = selectedTagIds.filter(id => id !== tagId);
+            }
+        }
+
+        function selectCategoryOptionByPost(post) {
+            const select = document.getElementById('postGroupSelect');
+            if (!select || !post) return;
+
+            const slugMatch = post.category?.slug || post.category_slug || '';
+            if (slugMatch && [...select.options].some(o => o.value === slugMatch)) {
+                select.value = slugMatch;
+                return;
+            }
+
+            const targetId = String(post.category_id || '');
+            const matchedOpt = [...select.options].find(o => o.dataset.categoryId === targetId);
+            if (matchedOpt) {
+                select.value = matchedOpt.value;
             }
         }
 
@@ -316,10 +574,7 @@
             document.getElementById('postSlug').value = post.slug || '';
             document.getElementById('postContent').value = post.content_html ?? post.content ?? '';
             if (post.language_id) document.getElementById('postLanguageSelect').value = post.language_id;
-            if (post.category_id) {
-                const mapGroup = { 1: '101', 2: '102', 5: '103', 6: '104' };
-                document.getElementById('postGroupSelect').value = post.group_id || mapGroup[Number(post.category_id)] || '104';
-            }
+            selectCategoryOptionByPost(post);
 
             const cover = post.cover_image ?? post.thumbnail_url ?? '';
             if (cover) {
@@ -375,6 +630,7 @@
             textarea.value = text.substring(0, start) + open + selected + close + text.substring(end);
             textarea.focus();
             textarea.setSelectionRange(start + open.length, end + open.length);
+            updateWordStats();
         }
 
         function switchEditorMode(mode) {
@@ -407,15 +663,19 @@
             const slug = (document.getElementById('postSlug')?.value || '').trim();
             const contentHtml = (document.getElementById('postContent')?.value || '').trim();
             const languageId = parseInt(document.getElementById('postLanguageSelect')?.value || '1', 10);
-            const groupId = parseInt(document.getElementById('postGroupSelect')?.value || '101', 10);
+            const groupSelect = document.getElementById('postGroupSelect');
+            const selectedOption = groupSelect?.options[groupSelect.selectedIndex];
+            const categoryId = parseInt(selectedOption?.dataset?.categoryId || '1', 10);
             let coverImage = (document.getElementById('postThumbnail')?.value || '').trim();
 
             if (!title) {
+                switchPageTab('write');
                 Layout.showToast('Vui lòng nhập tiêu đề bài viết.', 'warning');
                 document.getElementById('postTitle').focus();
                 return;
             }
             if (!contentHtml) {
+                switchPageTab('write');
                 Layout.showToast('Vui lòng soạn nội dung bài viết.', 'warning');
                 document.getElementById('postContent').focus();
                 return;
@@ -425,12 +685,6 @@
                 coverImage = `https://picsum.photos/seed/${slug || 'post'}/800/450`;
             }
 
-            let categoryId = 1;
-            if (groupId === 101) categoryId = 1;
-            else if (groupId === 102) categoryId = 2;
-            else if (groupId === 103) categoryId = 5;
-            else categoryId = 6;
-
             const payload = {
                 title,
                 slug: slug || generateSlug(title),
@@ -438,6 +692,7 @@
                 cover_image: coverImage,
                 language_id: languageId,
                 category_id: categoryId,
+                tag_ids: selectedTagIds,
                 status: newStatus
             };
 

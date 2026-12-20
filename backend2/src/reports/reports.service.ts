@@ -52,6 +52,189 @@ export class ReportsService {
     return { targetType, targetId };
   }
 
+  private async getTableColumns(tableName: string): Promise<Set<string>> {
+    const rows: Array<{ COLUMN_NAME: string }> = await this.dataSource.query(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [tableName],
+    );
+    return new Set(rows.map((r) => String(r.COLUMN_NAME).toLowerCase()));
+  }
+
+  private async resolveOffenderId(
+    targetType: string,
+    targetId: number,
+  ): Promise<number | null> {
+    try {
+      if (targetType === 'post') {
+        const cols = await this.getTableColumns('posts');
+        const authorCol = cols.has('author_id')
+          ? 'author_id'
+          : cols.has('user_id')
+            ? 'user_id'
+            : null;
+        if (!authorCol) return null;
+        const rows: Array<any> = await this.dataSource.query(
+          `SELECT \`${authorCol}\` AS owner_id FROM \`posts\` WHERE \`id\` = ? LIMIT 1`,
+          [targetId],
+        );
+        return this.parseId(rows?.[0]?.owner_id);
+      }
+
+      if (targetType === 'comment') {
+        const cols = await this.getTableColumns('comments');
+        const authorCol = cols.has('user_id')
+          ? 'user_id'
+          : cols.has('author_id')
+            ? 'author_id'
+            : null;
+        if (!authorCol) return null;
+        const rows: Array<any> = await this.dataSource.query(
+          `SELECT \`${authorCol}\` AS owner_id FROM \`comments\` WHERE \`id\` = ? LIMIT 1`,
+          [targetId],
+        );
+        return this.parseId(rows?.[0]?.owner_id);
+      }
+
+      if (targetType === 'note') {
+        const cols = await this.getTableColumns('notes');
+        const authorCol = cols.has('user_id')
+          ? 'user_id'
+          : cols.has('author_id')
+            ? 'author_id'
+            : null;
+        if (!authorCol) return null;
+        const rows: Array<any> = await this.dataSource.query(
+          `SELECT \`${authorCol}\` AS owner_id FROM \`notes\` WHERE \`id\` = ? LIMIT 1`,
+          [targetId],
+        );
+        return this.parseId(rows?.[0]?.owner_id);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  private async softDeleteTarget(targetType: string, targetId: number): Promise<boolean> {
+    const tableMap: Record<string, string> = {
+      post: 'posts',
+      comment: 'comments',
+      note: 'notes',
+    };
+    const table = tableMap[targetType];
+    if (!table) return false;
+
+    try {
+      const cols = await this.getTableColumns(table);
+      if (cols.has('deleted_at')) {
+        await this.dataSource.query(
+          `UPDATE \`${table}\` SET \`deleted_at\` = NOW() WHERE \`id\` = ?`,
+          [targetId],
+        );
+        return true;
+      }
+      if (cols.has('is_deleted')) {
+        await this.dataSource.query(
+          `UPDATE \`${table}\` SET \`is_deleted\` = 1 WHERE \`id\` = ?`,
+          [targetId],
+        );
+        return true;
+      }
+      if (cols.has('status')) {
+        await this.dataSource.query(
+          `UPDATE \`${table}\` SET \`status\` = 'deleted' WHERE \`id\` = ?`,
+          [targetId],
+        );
+        return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  private async ensureWarningsTable(): Promise<void> {
+    await this.dataSource.query(`
+      CREATE TABLE IF NOT EXISTS \`user_warnings\` (
+        \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        \`user_id\` BIGINT UNSIGNED NOT NULL,
+        \`report_id\` BIGINT UNSIGNED NULL,
+        \`target_type\` VARCHAR(20) NOT NULL,
+        \`target_id\` BIGINT UNSIGNED NOT NULL,
+        \`reason\` VARCHAR(500) NOT NULL,
+        \`issued_by\` BIGINT UNSIGNED NULL,
+        \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        INDEX \`idx_user_warnings_user\` (\`user_id\`)
+      )
+    `);
+  }
+
+  private async issueWarning(params: {
+    userId: number | null;
+    reportId: number;
+    targetType: string;
+    targetId: number;
+    reason: string;
+    issuedBy: number | null;
+  }): Promise<boolean> {
+    if (!params.userId) return false;
+    try {
+      await this.ensureWarningsTable();
+      await this.dataSource.query(
+        `INSERT INTO \`user_warnings\`
+          (\`user_id\`, \`report_id\`, \`target_type\`, \`target_id\`, \`reason\`, \`issued_by\`, \`created_at\`)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+        [
+          params.userId,
+          params.reportId,
+          params.targetType,
+          params.targetId,
+          params.reason.slice(0, 500),
+          params.issuedBy,
+        ],
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  private async banUser(userId: number | null, reason: string): Promise<boolean> {
+    if (!userId) return false;
+    try {
+      const cols = await this.getTableColumns('users');
+      const sets: string[] = [];
+      const values: any[] = [];
+
+      if (cols.has('is_active')) {
+        sets.push('`is_active` = 0');
+      }
+      if (cols.has('status')) {
+        sets.push("`status` = 'banned'");
+      }
+      if (cols.has('ban_reason')) {
+        sets.push('`ban_reason` = ?');
+        values.push(reason.slice(0, 500));
+      }
+      if (cols.has('banned_at')) {
+        sets.push('`banned_at` = NOW()');
+      }
+
+      if (!sets.length) return false;
+      values.push(userId);
+      await this.dataSource.query(
+        `UPDATE \`users\` SET ${sets.join(', ')} WHERE \`id\` = ?`,
+        values,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async createReport(reporterIdRaw: number | string | null, body: CreateReportPayload) {
     const reporterId = this.parseId(reporterIdRaw);
     if (!reporterId) {
@@ -163,7 +346,7 @@ export class ReportsService {
     if (!reportId) throw new BadRequestException('reportId không hợp lệ.');
 
     const existing: Array<any> = await this.dataSource.query(
-      'SELECT `id`, `target_type`, `target_id` FROM `reports` WHERE `id` = ? LIMIT 1',
+      'SELECT `id`, `target_type`, `target_id`, `reason` FROM `reports` WHERE `id` = ? LIMIT 1',
       [reportId],
     );
     if (!existing.length) {
@@ -176,7 +359,7 @@ export class ReportsService {
     }
 
     const action = body?.action ? String(body.action).slice(0, 30) : null;
-    const handleNote = body?.handle_note ? String(body.handle_note).slice(0, 500) : null;
+    const handleNote = body?.handle_note ? String(body.handle_note).slice(0, 500) : '';
     const handlerId = this.parseId(handlerIdRaw);
 
     await this.dataSource.query(
@@ -187,32 +370,44 @@ export class ReportsService {
            \`handled_by\` = ?,
            \`handled_at\` = NOW()
        WHERE \`id\` = ?`,
-      [status, action, handleNote, handlerId, reportId],
+      [status, action, handleNote || null, handlerId, reportId],
     );
 
-    if (action === 'delete_target') {
-      const { target_type: targetType, target_id: targetId } = existing[0];
-      const tableMap: Record<string, string> = {
-        post: 'posts',
-        comment: 'comments',
-        note: 'notes',
-      };
-      const table = tableMap[targetType];
-      if (table) {
-        try {
-          await this.dataSource.query(
-            `UPDATE \`${table}\` SET \`deleted_at\` = NOW() WHERE \`id\` = ?`,
-            [targetId],
-          );
-        } catch (_) {
-          // Bỏ qua nếu bảng mục tiêu chưa có cột deleted_at
-        }
-      }
+    const { target_type: targetType, target_id: targetId, reason } = existing[0];
+    const offenderId = await this.resolveOffenderId(targetType, Number(targetId));
+    const noteOrReason = handleNote || reason || 'Vi phạm tiêu chuẩn cộng đồng';
+
+    let deletedTarget = false;
+    let warnedUser = false;
+    let bannedUser = false;
+
+    if (action === 'delete_target' || action === 'delete_content') {
+      deletedTarget = await this.softDeleteTarget(targetType, Number(targetId));
+    } else if (action === 'warn') {
+      warnedUser = await this.issueWarning({
+        userId: offenderId,
+        reportId,
+        targetType,
+        targetId: Number(targetId),
+        reason: noteOrReason,
+        issuedBy: handlerId,
+      });
+    } else if (action === 'ban_user') {
+      bannedUser = await this.banUser(offenderId, noteOrReason);
     }
 
     return {
       success: true,
       message: 'Đã cập nhật xử lý báo cáo vi phạm.',
+      data: {
+        report_id: reportId,
+        status,
+        action,
+        offender_id: offenderId,
+        deleted_target: deletedTarget,
+        warned_user: warnedUser,
+        banned_user: bannedUser,
+      },
     };
   }
 }

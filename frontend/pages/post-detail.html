@@ -152,17 +152,24 @@
     <nav id="appBottomNav"></nav>
 
     <script src="../assets/js/i18n.js"></script>
+    <script src="../assets/js/views-helper.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/interactions-api.js"></script>
     <script src="../assets/js/follows-api.js"></script>
 
     <script>
-        const POSTS_API_BASE = 'http://localhost:3000/posts';
+        const API_ORIGIN = 'http://localhost:3000';
+        const POSTS_API_BASE = `${API_ORIGIN}/posts`;
         const SAVED_POSTS_KEY = 'saved_post_ids';
         let currentPost = null;
         let replyToCommentId = null;
         let reportTarget = { type: 'post', postId: null, commentId: null };
         const expandedCommentThreads = new Set();
+
+        function getPostViews(post) {
+            if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
+            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
+        }
 
         document.addEventListener('DOMContentLoaded', async () => {
             if (window.Layout && typeof window.Layout.syncSession === 'function') {
@@ -277,6 +284,7 @@
             const cover = post.thumbnail_url ?? post.cover_image ?? '';
             const rawContent = post.content ?? post.content_html ?? '';
             const hasHtml = /<\/?[a-z][\s\S]*>/i.test(rawContent);
+            const initialViews = getPostViews(post);
 
             card.innerHTML = `
                 <div class="flex items-center justify-between gap-3">
@@ -286,7 +294,10 @@
                         </a>
                         <div>
                             <a href="profile.html?handle=${encodeURIComponent(author.handle)}" class="text-sm font-bold text-white hover:text-substackOrange transition">${Layout.escapeHtml(author.display_name)}</a>
-                            <div class="text-xs text-gray-400">@${Layout.escapeHtml(author.handle)} • ${Layout.formatDate(post.published_at || post.created_at)}</div>
+                            <div class="text-xs text-gray-400">
+                                @${Layout.escapeHtml(author.handle)} • ${Layout.formatDate(post.published_at || post.created_at)}
+                                • <span id="postViewsCount" class="text-amber-400 font-semibold tabular-nums"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(initialViews)} lượt xem</span>
+                            </div>
                         </div>
                     </div>
                     <button type="button" id="detailFollowBtn" data-follow-author="${Layout.escapeHtml(String(post.author_id || ''))}" onclick="toggleDetailFollow('${post.author_id}', this)" class="text-xs font-semibold px-4 py-1.5 rounded-full bg-cardBg hover:bg-borderDark border border-borderDark text-substackOrange transition">
@@ -301,6 +312,19 @@
             `;
 
             await Promise.all([refreshReactions(), refreshComments(), syncDetailFollow(post.author_id)]);
+
+            if (window.ViewsHelper) {
+                window.ViewsHelper.trackPostViewOnce({
+                    apiBase: API_ORIGIN,
+                    post,
+                    onUpdated: (updatedViews) => {
+                        const viewsEl = document.getElementById('postViewsCount');
+                        if (viewsEl) {
+                            viewsEl.innerHTML = `<i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(updatedViews)} lượt xem`;
+                        }
+                    }
+                });
+            }
         }
 
         async function syncDetailFollow(authorId) {
@@ -419,29 +443,12 @@
                                     <span class="text-[11px] text-gray-500 flex-shrink-0">${Layout.formatDate(c.created_at)}</span>
                                 </div>
                                 <div class="flex items-center space-x-3 text-[11px] flex-shrink-0">
-                                    <button
-                                        type="button"
-                                        data-reply-id="${c.id}"
-                                        data-reply-name="${authorName}"
-                                        data-reply-handle="${authorHandle}"
-                                        onclick="startReplyFromBtn(this)"
-                                        class="text-gray-400 hover:text-substackOrange"
-                                    >
-                                        Trả lời
-                                    </button>
+                                    <button type="button" data-reply-id="${c.id}" data-reply-name="${authorName}" data-reply-handle="${authorHandle}" onclick="startReplyFromBtn(this)" class="text-gray-400 hover:text-substackOrange">Trả lời</button>
                                     <div class="relative" data-menu-wrap>
-                                        <button type="button" onclick="toggleDetailActionMenu('${cMenuId}', this)" class="text-gray-400 hover:text-white px-1.5 py-0.5 rounded" title="Tùy chọn">
-                                            <i class="fa-solid fa-ellipsis"></i>
-                                        </button>
+                                        <button type="button" onclick="toggleDetailActionMenu('${cMenuId}', this)" class="text-gray-400 hover:text-white px-1.5 py-0.5 rounded" title="Tùy chọn"><i class="fa-solid fa-ellipsis"></i></button>
                                         <div id="${cMenuId}" data-action-menu class="hidden absolute right-0 mt-1 w-44 bg-sidebarBg border border-borderDark rounded-xl shadow-xl py-1 z-30 text-[11px]">
-                                            <button type="button" onclick="copyCommentText(decodeURIComponent('${encodedText}'))" class="w-full px-3 py-1.5 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
-                                                <i class="fa-regular fa-copy text-gray-400"></i>
-                                                <span>Sao chép nội dung</span>
-                                            </button>
-                                            <button type="button" onclick="openReportModal('comment', ${currentPost.id}, ${c.id})" class="w-full px-3 py-1.5 text-left text-rose-400 hover:bg-borderDark flex items-center space-x-2">
-                                                <i class="fa-regular fa-flag"></i>
-                                                <span>Báo cáo bình luận</span>
-                                            </button>
+                                            <button type="button" onclick="copyCommentText(decodeURIComponent('${encodedText}'))" class="w-full px-3 py-1.5 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2"><i class="fa-regular fa-copy text-gray-400"></i><span>Sao chép nội dung</span></button>
+                                            <button type="button" onclick="openReportModal('comment', ${currentPost.id}, ${c.id})" class="w-full px-3 py-1.5 text-left text-rose-400 hover:bg-borderDark flex items-center space-x-2"><i class="fa-regular fa-flag"></i><span>Báo cáo bình luận</span></button>
                                         </div>
                                     </div>
                                 </div>
@@ -449,11 +456,7 @@
                             <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">${Layout.escapeHtml(c.content)}</p>
                         </div>
                         ${visibleReplies.map(r => renderNode(r, depth + 1)).join('')}
-                        ${replies.length > 2 ? `
-                            <button type="button" onclick="toggleExpandReplies('${c.id}')" class="ml-5 text-[11px] text-substackOrange hover:underline font-medium">
-                                ${isExpanded ? 'Thu gọn trả lời' : `Xem thêm ${hiddenCount} câu trả lời...`}
-                            </button>
-                        ` : ''}
+                        ${replies.length > 2 ? `<button type="button" onclick="toggleExpandReplies('${c.id}')" class="ml-5 text-[11px] text-substackOrange hover:underline font-medium">${isExpanded ? 'Thu gọn trả lời' : `Xem thêm ${hiddenCount} câu trả lời...`}</button>` : ''}
                     </div>
                 `;
             }
@@ -462,10 +465,7 @@
         }
 
         function startReplyFromBtn(btn) {
-            const commentId = btn.getAttribute('data-reply-id');
-            const authorName = btn.getAttribute('data-reply-name') || 'Thành viên';
-            const handle = btn.getAttribute('data-reply-handle') || '';
-            startReply(commentId, authorName, handle);
+            startReply(btn.getAttribute('data-reply-id'), btn.getAttribute('data-reply-name') || 'Thành viên', btn.getAttribute('data-reply-handle') || '');
         }
 
         async function refreshComments() {
@@ -476,22 +476,18 @@
                 const res = await window.InteractionsApi.getComments(currentPost.id);
                 const comments = Array.isArray(res?.data) ? res.data : [];
                 countEl.textContent = String(comments.length);
-
                 if (comments.length === 0) {
                     listEl.innerHTML = '<p class="text-xs text-gray-500">Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ!</p>';
                     return;
                 }
-
                 listEl.innerHTML = renderCommentTree(comments);
             } catch (_) {}
         }
 
         function startReply(commentId, authorName, handle = '') {
             replyToCommentId = commentId;
-            const label = handle ? `${authorName} (@${handle})` : authorName;
-            document.getElementById('replyingAuthorName').textContent = label;
+            document.getElementById('replyingAuthorName').textContent = handle ? `${authorName} (@${handle})` : authorName;
             document.getElementById('replyingBanner').classList.remove('hidden');
-
             const input = document.getElementById('commentInput');
             if (handle && !input.value.includes(`@${handle}`)) {
                 const prefix = `@${handle} `;
@@ -511,10 +507,7 @@
                 if (!currentPost?.id || !window.InteractionsApi) return;
                 const input = document.getElementById('commentInput');
                 const content = (input.value || '').trim();
-                if (!content) {
-                    Layout.showToast('Vui lòng nhập nội dung bình luận.', 'warning');
-                    return;
-                }
+                if (!content) return Layout.showToast('Vui lòng nhập nội dung bình luận.', 'warning');
                 try {
                     await window.InteractionsApi.createComment(currentPost.id, content, replyToCommentId);
                     input.value = '';
@@ -531,8 +524,7 @@
             closeAllDetailMenus();
             Layout.requireAuth(() => {
                 reportTarget = { type: targetType, postId, commentId };
-                document.getElementById('reportModalTitle').textContent =
-                    targetType === 'comment' ? 'Báo cáo bình luận vi phạm' : 'Báo cáo bài viết vi phạm';
+                document.getElementById('reportModalTitle').textContent = targetType === 'comment' ? 'Báo cáo bình luận vi phạm' : 'Báo cáo bài viết vi phạm';
                 syncReportReason();
                 const modal = document.getElementById('reportModal');
                 modal.classList.remove('hidden');

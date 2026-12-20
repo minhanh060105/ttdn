@@ -59,6 +59,11 @@ export class PostsController {
     return this.postsService.createReport(userId, body);
   }
 
+  @Post(':id/view')
+  incrementView(@Param('id') id: string) {
+    return this.postsService.incrementView(Number(id));
+  }
+
   @Post()
   create(
     @Headers('x-user-id') userIdHeader: string,
@@ -77,7 +82,10 @@ export class PostsController {
       status?: 'draft' | 'pending';
     },
   ) {
-    return this.postsService.create(this.parseActor(userIdHeader, roleHeader), body);
+    return this.postsService.create(
+      this.parseActor(userIdHeader, roleHeader),
+      body,
+    );
   }
 
   @Patch(':id')
@@ -148,7 +156,12 @@ export class PostsController {
   ) {
     const reviewerId = reviewerHeader ? Number(reviewerHeader) : null;
     const reason = body?.reject_reason ?? body?.rejection_reason;
-    return this.postsService.reviewPost(Number(id), 'rejected', reviewerId, reason);
+    return this.postsService.reviewPost(
+      Number(id),
+      'rejected',
+      reviewerId,
+      reason,
+    );
   }
 
   @Get(':id/reactions')

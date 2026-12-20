@@ -15,6 +15,8 @@ interface Actor {
 
 @Injectable()
 export class PostsService {
+  private viewColumnCache: 'views_count' | 'view_count' | null = null;
+
   constructor(
     @InjectRepository(Post)
     private readonly postRepo: Repository<Post>,
@@ -41,6 +43,58 @@ export class PostsService {
     if (!isAdmin && !isOwner) {
       throw new ForbiddenException('Bạn không có quyền thao tác trên bài viết này.');
     }
+  }
+
+  private async resolveViewColumn(): Promise<'views_count' | 'view_count' | null> {
+    if (this.viewColumnCache) return this.viewColumnCache;
+
+    const cols: Array<{ Field?: string }> = await this.dataSource
+      .query('SHOW COLUMNS FROM `posts`')
+      .catch(() => []);
+    const names = new Set(cols.map((c) => String(c.Field || '').toLowerCase()));
+
+    if (names.has('views_count')) {
+      this.viewColumnCache = 'views_count';
+    } else if (names.has('view_count')) {
+      this.viewColumnCache = 'view_count';
+    }
+    return this.viewColumnCache;
+  }
+
+  async incrementView(id: number) {
+    if (!id || !Number.isFinite(id)) {
+      throw new BadRequestException('ID bài viết không hợp lệ.');
+    }
+
+    const post = await this.postRepo.findOne({ where: { id: String(id) } });
+    if (!post) {
+      throw new NotFoundException('Không tìm thấy bài viết.');
+    }
+
+    const col = await this.resolveViewColumn();
+    if (!col) {
+      throw new BadRequestException(
+        'Bảng posts chưa có cột views_count hoặc view_count.',
+      );
+    }
+
+    await this.dataSource.query(
+      `UPDATE \`posts\` SET \`${col}\` = COALESCE(\`${col}\`, 0) + 1 WHERE \`id\` = ?`,
+      [id],
+    );
+
+    const rows: Array<{ views_val?: number | string }> = await this.dataSource.query(
+      `SELECT \`id\`, \`${col}\` AS views_val FROM \`posts\` WHERE \`id\` = ? LIMIT 1`,
+      [id],
+    );
+    const viewsCount = Number(rows?.[0]?.views_val ?? 0) || 0;
+
+    return {
+      success: true,
+      id: String(id),
+      views_count: viewsCount,
+      view_count: viewsCount,
+    };
   }
 
   private async resolvePublicationId(authorId: number): Promise<string> {
@@ -332,76 +386,73 @@ export class PostsService {
     };
   }
 
-  // ===================== MỤC 8: CẢM XÚC BÀI VIẾT (REACTIONS) =====================
- async getPostReactions(postId: number, userId?: number | null) {
-  const rows: Array<{ type: string; count: number }> = await this.dataSource.query(
-    `SELECT \`type\`, COUNT(*) AS \`count\`
-     FROM \`reactions\`
-     WHERE \`target_type\` = 'post' AND \`target_id\` = ?
-     GROUP BY \`type\``,
-    [postId],
-  );
+  async getPostReactions(postId: number, userId?: number | null) {
+    const rows: Array<{ type: string; count: number }> = await this.dataSource.query(
+      `SELECT \`type\`, COUNT(*) AS \`count\`
+       FROM \`reactions\`
+       WHERE \`target_type\` = 'post' AND \`target_id\` = ?
+       GROUP BY \`type\``,
+      [postId],
+    );
 
-  const counts: Record<string, number> = {};
-  let total = 0;
-  for (const r of rows) {
-    counts[r.type] = Number(r.count || 0);
-    total += counts[r.type];
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const r of rows) {
+      counts[r.type] = Number(r.count || 0);
+      total += counts[r.type];
+    }
+
+    let userReaction: string | null = null;
+    if (userId) {
+      const mine: Array<{ type: string }> = await this.dataSource.query(
+        `SELECT \`type\`
+         FROM \`reactions\`
+         WHERE \`target_type\` = 'post' AND \`target_id\` = ? AND \`user_id\` = ?
+         LIMIT 1`,
+        [postId, userId],
+      );
+      userReaction = mine?.[0]?.type || null;
+    }
+
+    return { success: true, data: { counts, total, user_reaction: userReaction } };
   }
 
-  let userReaction: string | null = null;
-  if (userId) {
-    const mine: Array<{ type: string }> = await this.dataSource.query(
-      `SELECT \`type\`
+  async togglePostReaction(postId: number, userId: number | null, type = 'like') {
+    if (!userId) {
+      throw new ForbiddenException('Vui lòng đăng nhập để thả cảm xúc.');
+    }
+
+    const post = await this.postRepo.findOne({ where: { id: String(postId) } });
+    if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
+
+    const existing: Array<{ id: number; type: string }> = await this.dataSource.query(
+      `SELECT \`id\`, \`type\`
        FROM \`reactions\`
        WHERE \`target_type\` = 'post' AND \`target_id\` = ? AND \`user_id\` = ?
        LIMIT 1`,
       [postId, userId],
     );
-    userReaction = mine?.[0]?.type || null;
-  }
 
-  return { success: true, data: { counts, total, user_reaction: userReaction } };
-}
-
-async togglePostReaction(postId: number, userId: number | null, type = 'like') {
-  if (!userId) {
-    throw new ForbiddenException('Vui lòng đăng nhập để thả cảm xúc.');
-  }
-
-  const post = await this.postRepo.findOne({ where: { id: String(postId) } });
-  if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
-
-  const existing: Array<{ id: number; type: string }> = await this.dataSource.query(
-    `SELECT \`id\`, \`type\`
-     FROM \`reactions\`
-     WHERE \`target_type\` = 'post' AND \`target_id\` = ? AND \`user_id\` = ?
-     LIMIT 1`,
-    [postId, userId],
-  );
-
-  if (existing.length > 0) {
-    if (existing[0].type === type) {
-      await this.dataSource.query('DELETE FROM `reactions` WHERE `id` = ?', [existing[0].id]);
+    if (existing.length > 0) {
+      if (existing[0].type === type) {
+        await this.dataSource.query('DELETE FROM `reactions` WHERE `id` = ?', [existing[0].id]);
+      } else {
+        await this.dataSource.query('UPDATE `reactions` SET `type` = ? WHERE `id` = ?', [
+          type,
+          existing[0].id,
+        ]);
+      }
     } else {
-      await this.dataSource.query('UPDATE `reactions` SET `type` = ? WHERE `id` = ?', [
-        type,
-        existing[0].id,
-      ]);
+      await this.dataSource.query(
+        `INSERT INTO \`reactions\` (\`target_type\`, \`target_id\`, \`user_id\`, \`type\`, \`created_at\`)
+         VALUES ('post', ?, ?, ?, NOW())`,
+        [postId, userId, type],
+      );
     }
-  } else {
-    await this.dataSource.query(
-      `INSERT INTO \`reactions\` (\`target_type\`, \`target_id\`, \`user_id\`, \`type\`, \`created_at\`)
-       VALUES ('post', ?, ?, ?, NOW())`,
-      [postId, userId, type],
-    );
+
+    return this.getPostReactions(postId, userId);
   }
 
-  return this.getPostReactions(postId, userId);
-}
-
-
-  // ===================== MỤC 9: BÌNH LUẬN BÀI VIẾT (COMMENTS) =====================
   async getPostComments(postId: number) {
     const rows: Array<any> = await this.dataSource.query(
       `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at,
@@ -486,7 +537,6 @@ async togglePostReaction(postId: number, userId: number | null, type = 'like') {
     };
   }
 
-  // ===================== MỤC 10: BÁO CÁO VI PHẠM (REPORTS) =====================
   async createReport(
     reporterId: number | null,
     dto: {

@@ -59,6 +59,10 @@ export class Post {
   @Column({ type: 'timestamp', nullable: true })
   published_at: Date | null;
 
+  @Column({ type: 'bigint', unsigned: true, default: 0 })
+views_count: string;
+
+
   @CreateDateColumn({ type: 'timestamp' })
   created_at: Date;
 

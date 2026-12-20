@@ -31,12 +31,12 @@
     <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
-    <div class="flex flex-1 w-full">
+    <div class="flex flex-1 w-full max-w-7xl mx-auto min-w-0">
         <!-- Sidebar trái -->
         <aside id="appSidebar"></aside>
 
         <!-- Main content -->
-        <main class="flex-1 px-4 sm:px-8 py-6 max-w-3xl w-full space-y-6">
+        <main class="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-4xl w-full space-y-6">
             
             <div>
                 <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
@@ -127,9 +127,39 @@
     <script src="../assets/js/layout.js"></script>
 
     <script>
+        const NOTES_STORAGE_KEY = 'substack_demo_notes_v1';
         let editingNoteId = null;
         let quickNoteValidator = null;
         let editNoteValidator = null;
+
+        function getNotesArray() {
+            window.MockData = window.MockData || {};
+            if (!Array.isArray(window.MockData.notes)) {
+                window.MockData.notes = [];
+            }
+
+            if (!window.__notesHydrated) {
+                window.__notesHydrated = true;
+                try {
+                    const saved = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || 'null');
+                    if (Array.isArray(saved) && saved.length > 0) {
+                        window.MockData.notes = saved;
+                    }
+                } catch (_) {}
+            }
+            return window.MockData.notes;
+        }
+
+        function persistNotesArray() {
+            try {
+                localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(getNotesArray()));
+            } catch (_) {}
+        }
+
+        function getEffectiveAuthorId() {
+            const currentUser = Layout.getCurrentUser();
+            return currentUser?.id != null ? Number(currentUser.id) : 3;
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
             I18n.ready(() => {
@@ -146,7 +176,6 @@
 
                 quickNoteValidator = Validators.attach('#quickNoteForm', {
                     noteContentInput: {
-                        required: true,
                         maxLength: 280
                     },
                     noteImageUrlInput: {}
@@ -156,7 +185,6 @@
 
                 editNoteValidator = Validators.attach('#editNoteForm', {
                     editNoteContent: {
-                        required: true,
                         maxLength: 280
                     },
                     editNoteImageUrl: {}
@@ -169,6 +197,13 @@
 
                 window.addEventListener('demoStateChanged', () => {
                     renderNotesList();
+                });
+
+                window.addEventListener('storage', (e) => {
+                    if (e.key === NOTES_STORAGE_KEY) {
+                        window.__notesHydrated = false;
+                        renderNotesList();
+                    }
                 });
             });
         });
@@ -188,26 +223,32 @@
             if (show) row.classList.remove('hidden');
             else {
                 row.classList.add('hidden');
-                document.getElementById('noteImageUrlInput').value = '';
+                const imgInput = document.getElementById('noteImageUrlInput');
+                if (imgInput) imgInput.value = '';
             }
         }
 
-        function publishQuickNote(values) {
-            const content = (values.noteContentInput || '').trim();
-            const imageUrl = (values.noteImageUrlInput || '').trim();
+        function publishQuickNote(values = {}) {
+            const rawContent = values.noteContentInput ?? document.getElementById('noteContentInput')?.value ?? '';
+            const rawImage = values.noteImageUrlInput ?? document.getElementById('noteImageUrlInput')?.value ?? '';
+            const content = String(rawContent).trim();
+            const imageUrl = String(rawImage).trim();
 
-            const currentUser = Layout.getCurrentUser();
+            const notes = getNotesArray();
             const newNote = {
                 id: Date.now(),
-                author_id: currentUser ? currentUser.id : 3,
+                author_id: getEffectiveAuthorId(),
                 content: content,
                 image_url: imageUrl || null,
+                source_post: null,
                 created_at: new Date().toISOString()
             };
 
-            MockData.notes.unshift(newNote);
+            notes.unshift(newNote);
+            persistNotesArray();
+
             const contentEl = document.getElementById('noteContentInput');
-            contentEl.value = '';
+            if (contentEl) contentEl.value = '';
             toggleImageInput(false);
             updateCharCount('');
             if (quickNoteValidator) quickNoteValidator.clear();
@@ -219,10 +260,8 @@
             const state = Layout.getDemoState();
             const container = document.getElementById('myNotesContainer');
             const paginationBar = document.getElementById('myNotesPaginationBar');
-            const currentUser = Layout.getCurrentUser();
-            const authorId = currentUser ? currentUser.id : 3;
+            const authorId = getEffectiveAuthorId();
 
-            // 1. Loading
             if (state === 'loading') {
                 if (paginationBar) paginationBar.innerHTML = '';
                 container.innerHTML = Array(2).fill(0).map(() => `
@@ -234,7 +273,6 @@
                 return;
             }
 
-            // 2. Error
             if (state === 'error') {
                 if (paginationBar) paginationBar.innerHTML = '';
                 container.innerHTML = `
@@ -248,9 +286,7 @@
                 return;
             }
 
-            let notes = MockData.notes.filter(n => n.author_id === authorId);
-
-            // 3. Demo Empty
+            let notes = getNotesArray().filter(n => Number(n.author_id) === authorId || n.author_id == null);
             if (state === 'empty') notes = [];
 
             document.getElementById('myNotesCountBadge').textContent = I18n.t('notes.count', { count: notes.length });
@@ -290,7 +326,15 @@
                                 </div>
                             </div>
 
-                            <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">${Layout.escapeHtml(note.content)}</p>
+                            ${note.content ? `<p class="text-xs sm:text-sm text-gray-200 leading-relaxed whitespace-pre-line">${Layout.escapeHtml(note.content)}</p>` : ''}
+
+                            ${note.source_post ? `
+                                <a href="post-detail.html?slug=${encodeURIComponent(note.source_post.slug || '')}" class="block bg-darkBg border border-borderDark hover:border-substackOrange/60 rounded-xl p-3 text-xs space-y-0.5 transition">
+                                    <span class="text-[10px] text-substackOrange font-semibold uppercase tracking-wide">Bài viết đã lưu</span>
+                                    <div class="font-bold text-white line-clamp-2">${Layout.escapeHtml(note.source_post.title || '')}</div>
+                                    ${note.source_post.author_name ? `<div class="text-[11px] text-gray-400">${Layout.escapeHtml(note.source_post.author_name)}</div>` : ''}
+                                </a>
+                            ` : ''}
 
                             ${note.image_url ? `
                                 <div class="rounded-xl overflow-hidden max-h-60 border border-borderDark">
@@ -304,10 +348,10 @@
         }
 
         function openEditNote(id) {
-            const note = MockData.notes.find(n => n.id === id);
+            const note = getNotesArray().find(n => n.id === id);
             if (!note) return;
             editingNoteId = id;
-            document.getElementById('editNoteContent').value = note.content;
+            document.getElementById('editNoteContent').value = note.content || '';
             document.getElementById('editNoteImageUrl').value = note.image_url || '';
             if (editNoteValidator) editNoteValidator.clear();
             document.getElementById('editNoteModal').classList.remove('hidden');
@@ -318,11 +362,14 @@
             editingNoteId = null;
         }
 
-        function saveEditNote(values) {
-            const note = MockData.notes.find(n => n.id === editingNoteId);
+        function saveEditNote(values = {}) {
+            const note = getNotesArray().find(n => n.id === editingNoteId);
             if (note) {
-                note.content = (values.editNoteContent || '').trim();
-                note.image_url = (values.editNoteImageUrl || '').trim() || null;
+                const rawContent = values.editNoteContent ?? document.getElementById('editNoteContent')?.value ?? '';
+                const rawImage = values.editNoteImageUrl ?? document.getElementById('editNoteImageUrl')?.value ?? '';
+                note.content = String(rawContent).trim();
+                note.image_url = String(rawImage).trim() || null;
+                persistNotesArray();
                 closeEditNoteModal();
                 Layout.showToast(I18n.t('notes.updated'), 'success');
                 renderNotesList();
@@ -335,9 +382,11 @@
                 message: I18n.t('notes.delete_message'),
                 confirmText: I18n.t('common.delete'),
                 onConfirm: () => {
-                    const idx = MockData.notes.findIndex(n => n.id === id);
+                    const notes = getNotesArray();
+                    const idx = notes.findIndex(n => n.id === id);
                     if (idx !== -1) {
-                        MockData.notes.splice(idx, 1);
+                        notes.splice(idx, 1);
+                        persistNotesArray();
                         Layout.showToast(I18n.t('notes.deleted'), 'success');
                         renderNotesList();
                     }

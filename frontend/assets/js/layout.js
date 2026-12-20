@@ -22,6 +22,15 @@ window.Layout = (function () {
         }
     }
 
+    function detectAdminNav() {
+        const p = (window.location.pathname || '').toLowerCase();
+        if (p.includes('/admin/categories')) return 'categories';
+        if (p.includes('/admin/reports')) return 'reports';
+        if (p.includes('/admin/users')) return 'users';
+        if (p.includes('/admin/languages')) return 'languages';
+        return 'review';
+    }
+
     window.NotificationsUI = (() => {
         const BASE = 'http://localhost:3000/notifications';
         const SEEN_KEY = 'seen_notification_ids';
@@ -258,7 +267,7 @@ window.Layout = (function () {
                         : 'home';
                     renderSidebar(activeNav, 'appSidebar');
                 }
-                if (document.getElementById('adminSidebar')) renderAdminSidebar('review', 'adminSidebar');
+                if (document.getElementById('adminSidebar')) renderAdminSidebar(detectAdminNav(), 'adminSidebar');
                 if (document.getElementById('appBottomNav')) renderBottomNav('home', 'appBottomNav');
             }
 
@@ -823,48 +832,48 @@ window.Layout = (function () {
         const role = getDemoRole();
         const user = getCurrentUser();
 
-        el.className = "w-64 flex-shrink-0 p-4 flex flex-col justify-between border-r border-borderDark bg-sidebarBg/50 overflow-y-auto fixed md:sticky top-0 md:top-14 bottom-0 md:bottom-auto left-0 z-50 md:z-auto h-screen md:h-[calc(100vh-3.5rem)] -translate-x-full md:translate-x-0 transition-transform duration-200";
+        el.className = "w-64 flex-shrink-0 px-3.5 py-3 flex flex-col justify-between border-r border-borderDark bg-sidebarBg/50 overflow-y-auto fixed md:sticky top-0 md:top-14 bottom-0 md:bottom-auto left-0 z-50 md:z-auto h-screen md:h-[calc(100vh-3.5rem)] -translate-x-full md:translate-x-0 transition-transform duration-200";
         el.innerHTML = `
-            <div class="space-y-4">
+            <div class="space-y-2.5">
                 <div class="flex items-center justify-between md:hidden pb-2 border-b border-borderDark">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500">Menu</span>
                     <button type="button" onclick="Layout.toggleMobileSidebar(false)" class="text-gray-400 hover:text-white p-1" data-i18n-title="common.close" title="Đóng">
                         <i class="fa-solid fa-xmark text-base"></i>
                     </button>
                 </div>
-                <nav class="space-y-1 text-sm">
-                    <a href="${basePath}index.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'home' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                <nav class="space-y-0.5 text-sm">
+                    <a href="${basePath}index.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'home' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-house w-5"></i>
                         <span data-i18n="nav.home">Trang chủ</span>
                     </a>
-                    <a href="${basePath}search.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'search' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                    <a href="${basePath}search.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'search' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-magnifying-glass w-5"></i>
                         <span data-i18n="nav.explore">Khám phá & Tìm kiếm</span>
                     </a>
-                    <a href="${basePath}tag.html?slug=cong-nghe" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'tag' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                    <a href="${basePath}tag.html?slug=cong-nghe" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'tag' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-hashtag w-5"></i>
                         <span data-i18n="nav.trending_topics">Chủ đề nổi bật</span>
                     </a>
-                    <a href="${role === 'guest' || !user ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user.handle)}" onclick="${role === 'guest' || !user ? 'Layout.openAuthModal()' : ''}" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'profile' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                    <a href="${role === 'guest' || !user ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user.handle)}" onclick="${role === 'guest' || !user ? 'Layout.openAuthModal()' : ''}" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'profile' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-regular fa-user w-5"></i>
                         <span data-i18n="nav.profile">Hồ sơ cá nhân</span>
                     </a>
 
                     ${role === 'blogger' || role === 'admin' ? `
-                        <div class="pt-3 pb-1 px-3 text-[11px] font-semibold text-gray-500 uppercase tracking-wider" data-i18n="nav.author_section">Tác giả</div>
-                        <a href="${basePath}my-posts.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'my-posts' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                        <div class="pt-2 pb-0.5 px-3 text-[10px] font-semibold text-gray-500 uppercase tracking-wider" data-i18n="nav.author_section">Tác giả</div>
+                        <a href="${basePath}my-posts.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'my-posts' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                             <i class="fa-regular fa-newspaper w-5"></i>
                             <span data-i18n="nav.my_posts">Bài viết của tôi</span>
                         </a>
-                        <a href="${basePath}my-notes.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'my-notes' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                        <a href="${basePath}my-notes.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'my-notes' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                             <i class="fa-regular fa-note-sticky w-5"></i>
                             <span data-i18n="nav.my_notes">Ghi chú của tôi</span>
                         </a>
                     ` : ''}
 
                     ${role === 'admin' ? `
-                        <div class="pt-3 pb-1 px-3 text-[11px] font-semibold text-substackOrange uppercase tracking-wider" data-i18n="nav.admin_section">Quản trị</div>
-                        <a href="${basePath}admin/post-review.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium text-substackOrange hover:bg-borderDark">
+                        <div class="pt-2 pb-0.5 px-3 text-[10px] font-semibold text-substackOrange uppercase tracking-wider" data-i18n="nav.admin_section">Quản trị</div>
+                        <a href="${basePath}admin/post-review.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium text-substackOrange hover:bg-borderDark">
                             <i class="fa-solid fa-shield-halved w-5"></i>
                             <span data-i18n="nav.admin_panel">Bảng quản trị Admin</span>
                         </a>
@@ -872,8 +881,8 @@ window.Layout = (function () {
                 </nav>
 
                 ${(role === 'blogger' || role === 'admin') ? `
-                    <div class="pt-2">
-                        <a href="${basePath}post-editor.html?new=true" class="w-full bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold py-2.5 px-4 rounded-xl transition shadow-md flex items-center justify-center space-x-2 text-sm">
+                    <div class="pt-1">
+                        <a href="${basePath}post-editor.html?new=true" class="w-full bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold py-2 px-4 rounded-xl transition shadow-md flex items-center justify-center space-x-2 text-sm">
                             <i class="fa-solid fa-pen"></i>
                             <span data-i18n="nav.create">Viết bài mới</span>
                         </a>
@@ -881,21 +890,22 @@ window.Layout = (function () {
                 ` : ''}
             </div>
 
-            <div class="pt-4 border-t border-borderDark text-xs text-gray-500 space-y-2">
+            <div class="pt-2.5 border-t border-borderDark text-xs text-gray-500 space-y-1">
                 <div class="flex items-center justify-between">
                     <a href="${basePath}screens.html" class="text-gray-400 hover:text-substackOrange transition font-medium" data-i18n="nav.screens_catalog">Mục lục giao diện</a>
                     <span class="bg-borderDark text-gray-300 px-2 py-0.5 rounded text-[10px] uppercase">${role}</span>
                 </div>
-                <p class="text-[11px] leading-relaxed" data-i18n="layout.sidebar_footer">Substack Clone © 2026.</p>
+                <p class="text-[11px] leading-snug" data-i18n="layout.sidebar_footer">Substack Clone © 2026.</p>
             </div>
         `;
         if (I18n.isReady()) I18n.applyI18n(el);
     }
 
-    function renderAdminSidebar(activeNav = 'review', targetId = 'adminSidebar') {
+    function renderAdminSidebar(activeNav = null, targetId = 'adminSidebar') {
         const el = document.getElementById(targetId);
         if (!el) return;
 
+        const currentNav = activeNav || detectAdminNav();
         const pendingPostsCount = 0;
         const pendingReportsCount = 0;
         const categoriesCount = 0;
@@ -918,7 +928,7 @@ window.Layout = (function () {
                 </div>
 
                 <nav class="space-y-1 text-sm">
-                    <a href="post-review.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'review' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
+                    <a href="post-review.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${currentNav === 'review' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
                         <div class="flex items-center space-x-3">
                             <i class="fa-solid fa-list-check w-5"></i>
                             <span data-i18n="nav.admin_review">Duyệt bài viết</span>
@@ -926,7 +936,7 @@ window.Layout = (function () {
                         ${pendingPostsCount > 0 ? `<span class="bg-amber-500 text-black font-bold text-[11px] px-2 py-0.5 rounded-full">${pendingPostsCount}</span>` : ''}
                     </a>
 
-                    <a href="categories.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'categories' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
+                    <a href="categories.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${currentNav === 'categories' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
                         <div class="flex items-center space-x-3">
                             <i class="fa-solid fa-layer-group w-5"></i>
                             <span data-i18n="nav.admin_categories">Quản lý danh mục</span>
@@ -934,7 +944,7 @@ window.Layout = (function () {
                         ${categoriesCount > 0 ? `<span class="bg-cardBg border border-borderDark text-gray-400 text-[10px] px-2 py-0.5 rounded-full">${categoriesCount}</span>` : ''}
                     </a>
 
-                    <a href="reports.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'reports' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
+                    <a href="reports.html" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition font-medium ${currentNav === 'reports' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
                         <div class="flex items-center space-x-3">
                             <i class="fa-solid fa-flag w-5"></i>
                             <span data-i18n="nav.admin_reports">Xử lý báo cáo</span>
@@ -942,12 +952,12 @@ window.Layout = (function () {
                         ${pendingReportsCount > 0 ? `<span class="bg-rose-500 text-white font-bold text-[11px] px-2 py-0.5 rounded-full">${pendingReportsCount}</span>` : ''}
                     </a>
 
-                    <a href="users.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'users' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
+                    <a href="users.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${currentNav === 'users' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-users-gear w-5"></i>
                         <span data-i18n="nav.admin_users">Quản lý người dùng</span>
                     </a>
 
-                    <a href="languages.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${activeNav === 'languages' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
+                    <a href="languages.html" class="flex items-center space-x-3 px-3 py-2.5 rounded-lg transition font-medium ${currentNav === 'languages' ? 'bg-substackOrange text-white' : 'text-gray-300 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-language w-5"></i>
                         <span data-i18n="nav.admin_languages">Quản lý ngôn ngữ</span>
                     </a>
