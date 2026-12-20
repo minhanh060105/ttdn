@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trình soạn thảo bài viết | Substack Studio</title>
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,14 +27,11 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
     <div class="flex flex-1 max-w-7xl mx-auto w-full">
-        <!-- Sidebar trái -->
         <aside id="appSidebar"></aside>
 
-        <!-- Main Editor -->
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-4xl mx-auto w-full space-y-6">
 
             <!-- Top bar của Editor -->
@@ -88,7 +84,7 @@
                 </div>
             </div>
 
-            <!-- Banner lý do bị từ chối (Chỉ hiện khi sửa bài rejected) -->
+            <!-- Banner lý do bị từ chối -->
             <div id="rejectedReasonBanner" class="hidden p-4 bg-rose-950/50 border border-rose-500/50 rounded-2xl space-y-2 text-xs">
                 <div class="flex items-center space-x-2 text-rose-400 font-bold">
                     <i class="fa-solid fa-circle-exclamation text-base"></i>
@@ -100,13 +96,11 @@
 
             <!-- TAB 1: SOẠN THẢO -->
             <div id="panel-write" class="space-y-5">
-                <!-- Tiêu đề -->
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Tiêu đề bài viết *</label>
                     <input type="text" id="postTitle" oninput="handleTitleInput(this.value)" placeholder="Nhập tiêu đề ấn tượng và rõ nghĩa..." class="w-full bg-sidebarBg border border-borderDark focus:border-substackOrange rounded-2xl px-4 py-3.5 text-base sm:text-lg font-bold text-white placeholder-gray-500 focus:outline-none shadow transition">
                 </div>
 
-                <!-- Slug tự sinh -->
                 <div class="flex items-center space-x-2 text-xs text-gray-400 bg-sidebarBg p-2.5 rounded-xl border border-borderDark">
                     <span class="font-mono text-gray-500">Đường dẫn tĩnh (Slug):</span>
                     <span class="text-gray-500">/</span>
@@ -114,13 +108,11 @@
                     <button type="button" onclick="regenerateSlug()" class="text-gray-400 hover:text-white text-xs" title="Tạo lại từ tiêu đề"><i class="fa-solid fa-rotate"></i></button>
                 </div>
 
-                <!-- Cấu hình bài viết (Ngôn ngữ & Chuyên mục) -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-sidebarBg p-4 rounded-2xl border border-borderDark text-xs">
+                <!-- Cấu hình bài viết (Ngôn ngữ, Chuyên mục & Kênh xuất bản) -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-sidebarBg p-4 rounded-2xl border border-borderDark text-xs">
                     <div>
                         <label class="block text-gray-400 font-semibold mb-1">Ngôn ngữ bài viết *</label>
-                        <select id="postLanguageSelect" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
-                            <!-- Render qua JS -->
-                        </select>
+                        <select id="postLanguageSelect" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></select>
                     </div>
 
                     <div>
@@ -136,9 +128,16 @@
                             <option value="culture-lifestyle" data-category-id="8">Văn hóa, Đời sống & Góc nhìn</option>
                         </select>
                     </div>
+
+                    <div id="pubSelectWrapper" class="hidden">
+                        <label class="block text-gray-400 font-semibold mb-1">Kênh xuất bản (Publication)</label>
+                        <select id="postPublicationId" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                            <option value="">-- Kênh mặc định --</option>
+                        </select>
+                    </div>
                 </div>
 
-                <!-- KHU VỰC ẢNH BÌA BÀI VIẾT (COVER IMAGE / THUMBNAIL) -->
+                <!-- Ảnh bìa -->
                 <div class="bg-sidebarBg p-4 rounded-2xl border border-borderDark space-y-3 text-xs">
                     <div class="flex items-center justify-between">
                         <label class="block font-bold uppercase tracking-wider text-gray-400">
@@ -159,7 +158,6 @@
                         </label>
                     </div>
 
-                    <!-- Khung Preview Ảnh bìa -->
                     <div id="coverImagePreviewBox" class="hidden relative rounded-2xl overflow-hidden aspect-video max-h-72 border border-borderDark group">
                         <img id="coverImagePreviewImg" src="" alt="Ảnh bìa bài viết" class="w-full h-full object-cover">
                         <button type="button" onclick="removeCoverImage()" class="absolute top-3 right-3 bg-rose-600/80 hover:bg-rose-600 text-white p-2 rounded-xl text-xs shadow-lg transition backdrop-blur-sm" title="Xóa ảnh bìa">
@@ -168,17 +166,14 @@
                     </div>
                 </div>
 
-                <!-- Chọn Thẻ Tags (Nhiều thẻ) -->
+                <!-- Tags -->
                 <div class="bg-sidebarBg p-4 rounded-2xl border border-borderDark space-y-2">
                     <label class="block text-xs font-bold uppercase tracking-wider text-gray-400">Gắn thẻ chủ đề (chọn nhiều) *</label>
-                    <div id="editorTagCheckboxes" class="flex flex-wrap gap-2 text-xs">
-                        <!-- Render tags qua JS -->
-                    </div>
+                    <div id="editorTagCheckboxes" class="flex flex-wrap gap-2 text-xs"></div>
                 </div>
 
-                <!-- Thanh công cụ định dạng & Soạn thảo -->
+                <!-- Editor -->
                 <div class="bg-sidebarBg border border-borderDark rounded-2xl overflow-hidden shadow-md">
-                    <!-- Toolbar -->
                     <div class="flex items-center justify-between border-b border-borderDark p-2 bg-cardBg/60 text-xs">
                         <div class="flex items-center space-x-1 flex-wrap">
                             <button type="button" onclick="insertTag('<b>', '</b>')" class="p-1.5 px-2.5 hover:bg-borderDark rounded text-gray-300 font-bold" title="In đậm">B</button>
@@ -190,7 +185,6 @@
                             <button type="button" onclick="insertTag('<p>', '</p>')" class="p-1.5 px-2 hover:bg-borderDark rounded text-gray-300" title="Đoạn văn">P</button>
                         </div>
 
-                        <!-- Chuyển đổi Soạn / Xem trước nhanh -->
                         <div class="flex space-x-1 bg-darkBg p-0.5 rounded-lg border border-borderDark">
                             <button type="button" id="modeEditBtn" onclick="switchEditorMode('edit')" class="px-3 py-1 rounded-md bg-substackOrange text-white font-medium transition">
                                 <i class="fa-solid fa-code mr-1"></i> Soạn thảo
@@ -201,19 +195,15 @@
                         </div>
                     </div>
 
-                    <!-- Vùng Textarea Soạn Thảo -->
                     <div id="editorEditPane" class="p-4">
                         <textarea id="postContent" rows="14" oninput="updateWordStats()" placeholder="Viết nội dung bài viết bằng HTML hoặc văn bản tại đây..." class="w-full bg-transparent border-none text-sm text-gray-200 focus:outline-none resize-y leading-relaxed font-sans"></textarea>
                     </div>
 
-                    <!-- Vùng Xem trước Preview -->
-                    <div id="editorPreviewPane" class="hidden p-6 prose prose-invert max-w-none text-sm sm:text-base leading-relaxed min-h-[300px] bg-darkBg/50">
-                        <!-- Preview HTML -->
-                    </div>
+                    <div id="editorPreviewPane" class="hidden p-6 prose prose-invert max-w-none text-sm sm:text-base leading-relaxed min-h-[300px] bg-darkBg/50"></div>
                 </div>
             </div>
 
-            <!-- TAB 2: XEM TRƯỚC BÀI ĐẦY ĐỦ -->
+            <!-- TAB 2: XEM TRƯỚC -->
             <div id="panel-preview" class="hidden bg-sidebarBg border border-borderDark rounded-2xl p-6 sm:p-8 space-y-5 shadow-sm">
                 <div class="flex items-center justify-between border-b border-borderDark pb-3 text-xs text-gray-400">
                     <span class="font-semibold text-substackOrange uppercase tracking-wider">Bản xem trước bài viết</span>
@@ -222,7 +212,7 @@
                 <div id="fullArticlePreview" class="space-y-4"></div>
             </div>
 
-            <!-- TAB 3: BẢN NHÁP CỤC BỘ -->
+            <!-- TAB 3: BẢN NHÁP -->
             <div id="panel-drafts" class="hidden bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-4 shadow-sm">
                 <div class="flex items-center justify-between border-b border-borderDark pb-3">
                     <div>
@@ -239,10 +229,8 @@
         </main>
     </div>
 
-    <!-- Bottom Nav Mobile -->
     <nav id="appBottomNav"></nav>
 
-    <!-- Scripts -->
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
@@ -283,10 +271,40 @@
 
             renderLanguages();
             renderTagCheckboxes();
+            await loadMyPublicationsForEditor();
             await checkEditMode();
             updateWordStats();
             renderLocalDrafts();
         });
+
+        async function loadMyPublicationsForEditor() {
+            const me = window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
+            const select = document.getElementById('postPublicationId');
+            const wrapper = document.getElementById('pubSelectWrapper');
+            if (!me || !select) return;
+
+            try {
+                const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+                const headers = { 'x-user-id': String(me.id) };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch('http://localhost:3000/api/publications', {
+                    headers,
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(3500)
+                });
+                const json = await res.json().catch(() => null);
+                const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                const mine = list.filter(p => String(p.owner_id) === String(me.id));
+
+                if (mine.length > 0) {
+                    select.innerHTML = mine
+                        .map(p => `<option value="${p.id}">${Layout.escapeHtml(p.name)} (/${Layout.escapeHtml(p.slug)})</option>`)
+                        .join('');
+                    if (mine.length >= 2 && wrapper) wrapper.classList.remove('hidden');
+                }
+            } catch (_) {}
+        }
 
         function switchPageTab(tab) {
             currentPageTab = tab;
@@ -380,6 +398,7 @@
                 slug: (document.getElementById('postSlug')?.value || '').trim() || generateSlug(title),
                 language_id: document.getElementById('postLanguageSelect')?.value || '1',
                 category_slug: document.getElementById('postGroupSelect')?.value || 'technology',
+                publication_id: document.getElementById('postPublicationId')?.value || '',
                 cover_image: (document.getElementById('postThumbnail')?.value || '').trim(),
                 content_html: content,
                 tag_ids: [...selectedTagIds],
@@ -405,6 +424,11 @@
             document.getElementById('postSlug').value = draft.slug || '';
             document.getElementById('postLanguageSelect').value = draft.language_id || '1';
             document.getElementById('postGroupSelect').value = draft.category_slug || 'technology';
+            const pubSelect = document.getElementById('postPublicationId');
+            if (pubSelect && draft.publication_id && [...pubSelect.options].some(o => o.value === String(draft.publication_id))) {
+                pubSelect.value = String(draft.publication_id);
+                document.getElementById('pubSelectWrapper')?.classList.remove('hidden');
+            }
             document.getElementById('postThumbnail').value = draft.cover_image || '';
             handleCoverUrlChange(draft.cover_image || '');
             document.getElementById('postContent').value = draft.content_html || '';
@@ -576,6 +600,12 @@
             if (post.language_id) document.getElementById('postLanguageSelect').value = post.language_id;
             selectCategoryOptionByPost(post);
 
+            const pubSelect = document.getElementById('postPublicationId');
+            if (pubSelect && post.publication_id && [...pubSelect.options].some(o => o.value === String(post.publication_id))) {
+                pubSelect.value = String(post.publication_id);
+                document.getElementById('pubSelectWrapper')?.classList.remove('hidden');
+            }
+
             const cover = post.cover_image ?? post.thumbnail_url ?? '';
             if (cover) {
                 document.getElementById('postThumbnail').value = cover;
@@ -666,6 +696,8 @@
             const groupSelect = document.getElementById('postGroupSelect');
             const selectedOption = groupSelect?.options[groupSelect.selectedIndex];
             const categoryId = parseInt(selectedOption?.dataset?.categoryId || '1', 10);
+            const publicationIdRaw = document.getElementById('postPublicationId')?.value || '';
+            const publicationId = publicationIdRaw ? Number(publicationIdRaw) : undefined;
             let coverImage = (document.getElementById('postThumbnail')?.value || '').trim();
 
             if (!title) {
@@ -692,6 +724,7 @@
                 cover_image: coverImage,
                 language_id: languageId,
                 category_id: categoryId,
+                publication_id: publicationId,
                 tag_ids: selectedTagIds,
                 status: newStatus
             };
@@ -716,3 +749,4 @@
     </script>
 </body>
 </html>
+

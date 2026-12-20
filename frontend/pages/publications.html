@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kênh xuất bản & Đăng ký | Substack</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#121212',
+                        sidebarBg: '#181818',
+                        cardBg: '#1e1e1e',
+                        substackOrange: '#ff6719',
+                        substackOrangeHover: '#e05b15',
+                        borderDark: '#2a2a2a'
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="../styles/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
+
+    <header id="appHeader"></header>
+
+    <div class="flex flex-1 max-w-7xl mx-auto w-full">
+        <aside id="appSidebar"></aside>
+
+        <main class="flex-1 px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
+            <!-- Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-sidebarBg border border-borderDark rounded-2xl p-5">
+                <div>
+                    <h1 class="text-xl font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group text-substackOrange"></i>
+                        <span>Kênh xuất bản (Publications)</span>
+                    </h1>
+                    <p class="text-xs text-gray-400 mt-1">Quản lý bản tin/kênh xuất bản riêng và theo dõi các kênh bạn đã đăng ký (subscriptions).</p>
+                </div>
+                <button type="button" onclick="openPublicationModal()" class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold transition shadow flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Tạo kênh mới</span>
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="border-b border-borderDark flex space-x-6 text-sm font-semibold overflow-x-auto">
+                <button type="button" id="tabBtn-all" onclick="switchPubTab('all')" class="pb-3 text-white border-b-2 border-substackOrange flex items-center space-x-2 whitespace-nowrap">
+                    <i class="fa-regular fa-compass"></i>
+                    <span>Khám phá</span>
+                    <span id="badge-all" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
+                </button>
+                <button type="button" id="tabBtn-subscribed" onclick="switchPubTab('subscribed')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2 whitespace-nowrap">
+                    <i class="fa-regular fa-bell"></i>
+                    <span>Đang đăng ký</span>
+                    <span id="badge-subscribed" class="bg-substackOrange/20 text-substackOrange px-2 py-0.5 rounded-full text-xs">0</span>
+                </button>
+                <button type="button" id="tabBtn-mine" onclick="switchPubTab('mine')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2 whitespace-nowrap">
+                    <i class="fa-solid fa-pen-nib"></i>
+                    <span>Kênh của tôi</span>
+                    <span id="badge-mine" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
+                </button>
+            </div>
+
+            <!-- Search -->
+            <div class="flex justify-end">
+                <input type="text" id="pubSearchInput" oninput="renderPublications()" placeholder="Tìm theo tên kênh hoặc slug..." class="bg-sidebarBg border border-borderDark rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-substackOrange w-full sm:w-72">
+            </div>
+
+            <!-- List -->
+            <div id="publicationsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </main>
+    </div>
+
+    <!-- Modal Tạo / Sửa Publication -->
+    <div id="publicationModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-borderDark pb-3">
+                <h3 id="pubModalTitle" class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-substackOrange"></i>
+                    <span>Tạo kênh xuất bản mới</span>
+                </h3>
+                <button type="button" onclick="closePublicationModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="submitPublication(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="pubEditId">
+                <div>
+                    <label class="block text-gray-400 mb-1">Tên kênh (name) *</label>
+                    <input type="text" id="pubName" required oninput="autoFillSlug(this.value)" placeholder="VD: Góc Kỹ Thuật Backend" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                </div>
+                <div>
+                    <label class="block text-gray-400 mb-1">Slug *</label>
+                    <input type="text" id="pubSlug" required placeholder="VD: goc-ky-thuat-backend" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                </div>
+                <div>
+                    <label class="block text-gray-400 mb-1">Mô tả (description)</label>
+                    <textarea id="pubDescription" rows="3" placeholder="Giới thiệu ngắn về nội dung kênh..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-gray-400 mb-1">Logo URL</label>
+                        <input type="url" id="pubLogoUrl" placeholder="https://..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 mb-1">Cover URL</label>
+                        <input type="url" id="pubCoverUrl" placeholder="https://..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t border-borderDark">
+                    <button type="button" onclick="closePublicationModal()" class="px-4 py-2 rounded-xl bg-cardBg border border-borderDark text-gray-300">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold">Lưu kênh</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Xem chi tiết kênh & danh sách bài viết -->
+    <div id="pubDetailModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderDark">
+                <h3 id="pubDetailTitle" class="text-sm font-bold text-white truncate">Chi tiết kênh</h3>
+                <button type="button" onclick="closePubDetailModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="pubDetailBody" class="p-5 overflow-y-auto space-y-4 text-xs"></div>
+        </div>
+    </div>
+
+    <nav id="appBottomNav"></nav>
+
+    <script src="../assets/js/mock-data.js"></script>
+    <script src="../assets/js/i18n.js"></script>
+    <script src="../assets/js/layout.js"></script>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:3000/api';
+        let activeTab = 'all';
+        let publications = [];
+        let subscribedIds = new Set();
+
+        function toSlug(str) {
+            return String(str || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        function autoFillSlug(name) {
+            const editId = document.getElementById('pubEditId').value;
+            if (!editId) {
+                document.getElementById('pubSlug').value = toSlug(name);
+            }
+        }
+
+        function getCurrentUser() {
+            return window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
+        }
+
+        function getAuthHeaders() {
+            const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+            const me = getCurrentUser();
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+            if (me?.id != null) headers['x-user-id'] = String(me.id);
+            return headers;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const init = async () => {
+                if (window.Layout && typeof Layout.syncSession === 'function') {
+                    await Layout.syncSession({ rerender: false });
+                }
+                Layout.renderHeader('appHeader');
+                Layout.renderSidebar('publications', 'appSidebar');
+                Layout.renderBottomNav('publications', 'appBottomNav');
+                await loadPublications();
+            };
+
+            if (window.I18n && typeof I18n.ready === 'function') {
+                I18n.ready(init);
+            } else {
+                init();
+            }
+        });
+
+        function getFallbackPublications() {
+            const saved = JSON.parse(localStorage.getItem('demo_publications') || 'null');
+            if (Array.isArray(saved) && saved.length > 0) return saved;
+            return [
+                {
+                    id: '1',
+                    owner_id: '1',
+                    name: 'Backend & Kiến trúc Hệ thống',
+                    slug: 'backend-architecture',
+                    description: 'Chia sẻ về NestJS, MySQL, tối ưu truy vấn và triển khai thực tế.',
+                    logo_url: 'https://i.pravatar.cc/120?img=33',
+                    cover_url: '',
+                    subscribers_count: 12,
+                    posts_count: 5
+                },
+                {
+                    id: '2',
+                    owner_id: '2',
+                    name: 'Ghi chép Song ngữ',
+                    slug: 'bilingual-notes',
+                    description: 'Bài viết chọn lọc song ngữ Việt - Anh về công nghệ và đời sống.',
+                    logo_url: 'https://i.pravatar.cc/120?img=47',
+                    cover_url: '',
+                    subscribers_count: 8,
+                    posts_count: 3
+                }
+            ];
+        }
+
+        async function loadPublications() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/publications`, {
+                    headers: getAuthHeaders(),
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(4000)
+                });
+                const json = await res.json().catch(() => null);
+                const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                if (res.ok && list.length > 0) {
+                    publications = list;
+                    subscribedIds = new Set(
+                        list.filter(p => Boolean(p.is_subscribed)).map(p => String(p.id))
+                    );
+                    await syncMySubscriptionsFallback();
+                    renderPublications();
+                    return;
+                }
+            } catch (err) {
+                console.warn('Fallback sang dữ liệu kênh xuất bản cục bộ:', err);
+            }
+
+            publications = getFallbackPublications();
+            const savedSubs = JSON.parse(localStorage.getItem('demo_subscriptions') || '[]');
+            subscribedIds = new Set(savedSubs.map(String));
+            renderPublications();
+        }
+
+        async function syncMySubscriptionsFallback() {
+            const me = getCurrentUser();
+            if (!me) return;
+            try {
+                const res = await fetch(`${API_BASE_URL}/subscriptions/me`, {
+                    headers: getAuthHeaders(),
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(3000)
+                });
+                if (!res.ok) return;
+                const json = await res.json().catch(() => null);
+                const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                if (list.length > 0) {
+                    subscribedIds = new Set(list.map(s => String(s.publication_id ?? s.id)));
+                }
+            } catch (_) {}
+        }
+
+        function switchPubTab(tab) {
+            activeTab = tab;
+            ['all', 'subscribed', 'mine'].forEach(t => {
+                const btn = document.getElementById(`tabBtn-${t}`);
+                if (!btn) return;
+                btn.className = t === tab
+                    ? 'pb-3 text-white border-b-2 border-substackOrange flex items-center space-x-2 whitespace-nowrap'
+                    : 'pb-3 text-gray-400 hover:text-white flex items-center space-x-2 whitespace-nowrap';
+            });
+            renderPublications();
+        }
+
+        function renderPublications() {
+            const grid = document.getElementById('publicationsGrid');
+            const kw = (document.getElementById('pubSearchInput').value || '').trim().toLowerCase();
+            const me = getCurrentUser();
+
+            const allCount = publications.length;
+            const subCount = publications.filter(p => subscribedIds.has(String(p.id))).length;
+            const mineCount = me ? publications.filter(p => String(p.owner_id) === String(me.id)).length : 0;
+
+            document.getElementById('badge-all').textContent = allCount;
+            document.getElementById('badge-subscribed').textContent = subCount;
+            document.getElementById('badge-mine').textContent = mineCount;
+
+            let filtered = publications;
+            if (activeTab === 'subscribed') {
+                filtered = filtered.filter(p => subscribedIds.has(String(p.id)));
+            } else if (activeTab === 'mine') {
+                filtered = me ? filtered.filter(p => String(p.owner_id) === String(me.id)) : [];
+            }
+
+            if (kw) {
+                filtered = filtered.filter(p =>
+                    String(p.name || '').toLowerCase().includes(kw) ||
+                    String(p.slug || '').toLowerCase().includes(kw) ||
+                    String(p.description || '').toLowerCase().includes(kw)
+                );
+            }
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
+                        <i class="fa-solid fa-layer-group text-3xl text-gray-600"></i>
+                        <p class="text-sm font-bold text-white">Chưa có kênh xuất bản nào</p>
+                        <p class="text-xs text-gray-400">Hãy thử đổi tab, từ khóa tìm kiếm hoặc tạo kênh mới.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(pub => {
+                const isSub = subscribedIds.has(String(pub.id));
+                const isOwner = me && String(pub.owner_id) === String(me.id);
+                const logo = pub.logo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(pub.name || 'P')}`;
+                const subTotal = Number(pub.subscribers_count || 0);
+
+                return `
+                    <div class="bg-sidebarBg border border-borderDark rounded-2xl overflow-hidden flex flex-col">
+                        ${pub.cover_url
+                            ? `<img src="${Layout.escapeHtml(pub.cover_url)}" alt="" onclick="openPubDetail('${pub.id}')" class="w-full h-24 object-cover border-b border-borderDark cursor-pointer">`
+                            : `<div onclick="openPubDetail('${pub.id}')" class="w-full h-16 bg-gradient-to-r from-substackOrange/20 to-cardBg border-b border-borderDark cursor-pointer"></div>`
+                        }
+                        <div class="p-4 flex-1 flex flex-col space-y-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-0 cursor-pointer group" onclick="openPubDetail('${pub.id}')">
+                                    <img src="${Layout.escapeHtml(logo)}" alt="" class="w-11 h-11 rounded-xl object-cover border border-borderDark flex-shrink-0 bg-darkBg">
+                                    <div class="min-w-0">
+                                        <h3 class="text-sm font-bold text-white group-hover:text-substackOrange transition truncate">${Layout.escapeHtml(pub.name)}</h3>
+                                        <p class="text-[11px] text-gray-400 truncate">/${Layout.escapeHtml(pub.slug)}</p>
+                                    </div>
+                                </div>
+                                <button type="button" onclick="toggleSubscription('${pub.id}')" class="px-3 py-1.5 rounded-full text-[11px] font-bold transition flex-shrink-0 ${isSub ? 'bg-cardBg border border-borderDark text-gray-200 hover:bg-borderDark' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}">
+                                    <i class="fa-solid ${isSub ? 'fa-check' : 'fa-bell'} mr-1 text-[10px]"></i>
+                                    ${isSub ? 'Đã đăng ký' : 'Đăng ký'}
+                                </button>
+                            </div>
+
+                            <p class="text-xs text-gray-300 line-clamp-2 flex-1">${Layout.escapeHtml(pub.description || 'Chưa có mô tả cho kênh này.')}</p>
+
+                            <div class="pt-3 border-t border-borderDark flex items-center justify-between text-[11px] text-gray-400">
+                                <div class="flex items-center gap-3">
+                                    <span><strong class="text-white">${subTotal}</strong> người đăng ký</span>
+                                    <span>•</span>
+                                    <button type="button" onclick="openPubDetail('${pub.id}')" class="hover:text-substackOrange transition">
+                                        <strong class="text-white">${Number(pub.posts_count || 0)}</strong> bài viết
+                                    </button>
+                                </div>
+                                ${isOwner ? `
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" onclick="openPublicationModal('${pub.id}')" class="text-gray-300 hover:text-substackOrange" title="Chỉnh sửa"><i class="fa-solid fa-pen"></i></button>
+                                        <button type="button" onclick="deletePublication('${pub.id}')" class="text-gray-300 hover:text-rose-400" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function toggleSubscription(pubId) {
+            Layout.requireAuth(async () => {
+                const key = String(pubId);
+                const currentlySub = subscribedIds.has(key);
+                const me = getCurrentUser();
+
+                try {
+                    const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/subscribe`, {
+                        method: currentlySub ? 'DELETE' : 'POST',
+                        headers: getAuthHeaders(),
+                        body: currentlySub ? undefined : JSON.stringify({ user_id: me?.id }),
+                        signal: AbortSignal.timeout(4000)
+                    });
+                    if (res.ok) {
+                        const target = publications.find(p => String(p.id) === key);
+                        if (currentlySub) {
+                            subscribedIds.delete(key);
+                            if (target) target.subscribers_count = Math.max(0, Number(target.subscribers_count || 1) - 1);
+                        } else {
+                            subscribedIds.add(key);
+                            if (target) target.subscribers_count = Number(target.subscribers_count || 0) + 1;
+                        }
+                        renderPublications();
+                        Layout.showToast(currentlySub ? 'Đã hủy đăng ký kênh.' : 'Đã đăng ký kênh thành công!', 'success');
+                        return;
+                    }
+                } catch (_) {}
+
+                const target = publications.find(p => String(p.id) === key);
+                if (currentlySub) {
+                    subscribedIds.delete(key);
+                    if (target) target.subscribers_count = Math.max(0, Number(target.subscribers_count || 1) - 1);
+                } else {
+                    subscribedIds.add(key);
+                    if (target) target.subscribers_count = Number(target.subscribers_count || 0) + 1;
+                }
+                localStorage.setItem('demo_subscriptions', JSON.stringify(Array.from(subscribedIds)));
+                localStorage.setItem('demo_publications', JSON.stringify(publications));
+                renderPublications();
+                Layout.showToast(currentlySub ? 'Đã hủy đăng ký kênh (local).' : 'Đã đăng ký kênh (local)!', 'success');
+            });
+        }
+
+        function openPublicationModal(id = null) {
+            Layout.requireAuth(() => {
+                const modal = document.getElementById('publicationModal');
+                const title = document.getElementById('pubModalTitle');
+                document.getElementById('pubEditId').value = id || '';
+
+                if (id) {
+                    const pub = publications.find(p => String(p.id) === String(id));
+                    if (!pub) return;
+                    title.innerHTML = `<i class="fa-solid fa-pen text-substackOrange"></i><span>Chỉnh sửa kênh xuất bản</span>`;
+                    document.getElementById('pubName').value = pub.name || '';
+                    document.getElementById('pubSlug').value = pub.slug || '';
+                    document.getElementById('pubDescription').value = pub.description || '';
+                    document.getElementById('pubLogoUrl').value = pub.logo_url || '';
+                    document.getElementById('pubCoverUrl').value = pub.cover_url || '';
+                } else {
+                    title.innerHTML = `<i class="fa-solid fa-layer-group text-substackOrange"></i><span>Tạo kênh xuất bản mới</span>`;
+                    document.getElementById('pubName').value = '';
+                    document.getElementById('pubSlug').value = '';
+                    document.getElementById('pubDescription').value = '';
+                    document.getElementById('pubLogoUrl').value = '';
+                    document.getElementById('pubCoverUrl').value = '';
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            });
+        }
+
+        function closePublicationModal() {
+            const modal = document.getElementById('publicationModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function submitPublication(e) {
+            e.preventDefault();
+            const me = getCurrentUser();
+            if (!me) return;
+
+            const editId = document.getElementById('pubEditId').value;
+            const payload = {
+                owner_id: me.id,
+                name: document.getElementById('pubName').value.trim(),
+                slug: document.getElementById('pubSlug').value.trim() || toSlug(document.getElementById('pubName').value),
+                description: document.getElementById('pubDescription').value.trim(),
+                logo_url: document.getElementById('pubLogoUrl').value.trim() || null,
+                cover_url: document.getElementById('pubCoverUrl').value.trim() || null
+            };
+
+            if (!payload.name || !payload.slug) {
+                Layout.showToast('Vui lòng nhập đầy đủ Tên kênh và Slug.', 'warning');
+                return;
+            }
+
+            try {
+                const url = editId
+                    ? `${API_BASE_URL}/publications/${encodeURIComponent(editId)}`
+                    : `${API_BASE_URL}/publications`;
+                const res = await fetch(url, {
+                    method: editId ? 'PUT' : 'POST',
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify(payload),
+                    signal: AbortSignal.timeout(4000)
+                });
+                if (res.ok) {
+                    closePublicationModal();
+                    Layout.showToast(editId ? 'Đã cập nhật kênh.' : 'Đã tạo kênh mới.', 'success');
+                    await loadPublications();
+                    return;
+                }
+            } catch (_) {}
+
+            if (editId) {
+                const idx = publications.findIndex(p => String(p.id) === String(editId));
+                if (idx >= 0) publications[idx] = { ...publications[idx], ...payload };
+            } else {
+                publications.unshift({
+                    id: String(Date.now()),
+                    owner_id: String(me.id),
+                    ...payload,
+                    subscribers_count: 0,
+                    posts_count: 0
+                });
+            }
+            localStorage.setItem('demo_publications', JSON.stringify(publications));
+            closePublicationModal();
+            renderPublications();
+            Layout.showToast(editId ? 'Đã cập nhật kênh (local).' : 'Đã tạo kênh mới (local).', 'success');
+        }
+
+        async function deletePublication(id) {
+            if (!confirm('Bạn có chắc muốn xóa kênh xuất bản này?')) return;
+            try {
+                const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: getAuthHeaders(),
+                    signal: AbortSignal.timeout(4000)
+                });
+                if (res.ok) {
+                    Layout.showToast('Đã xóa kênh xuất bản.', 'success');
+                    await loadPublications();
+                    return;
+                }
+            } catch (_) {}
+
+            publications = publications.filter(p => String(p.id) !== String(id));
+            subscribedIds.delete(String(id));
+            localStorage.setItem('demo_publications', JSON.stringify(publications));
+            localStorage.setItem('demo_subscriptions', JSON.stringify(Array.from(subscribedIds)));
+            renderPublications();
+            Layout.showToast('Đã xóa kênh xuất bản (local).', 'success');
+        }
+
+        async function openPubDetail(pubId) {
+            const modal = document.getElementById('pubDetailModal');
+            const titleEl = document.getElementById('pubDetailTitle');
+            const bodyEl = document.getElementById('pubDetailBody');
+            if (!modal || !bodyEl) return;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            bodyEl.innerHTML = '<div class="py-8 text-center text-gray-400">Đang tải bài viết trong kênh...</div>';
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/posts`, {
+                    headers: getAuthHeaders(),
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(4000)
+                });
+                const json = await res.json().catch(() => null);
+                if (!res.ok || !json?.data) throw new Error('Không tải được dữ liệu kênh.');
+
+                const { publication: pub, posts } = json.data;
+                titleEl.textContent = pub.name;
+                const logo = pub.logo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(pub.name || 'P')}`;
+
+                bodyEl.innerHTML = `
+                    ${pub.cover_url ? `<img src="${Layout.escapeHtml(pub.cover_url)}" alt="" class="w-full h-32 object-cover rounded-xl border border-borderDark">` : ''}
+                    <div class="flex items-start justify-between gap-3 pb-4 border-b border-borderDark">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <img src="${Layout.escapeHtml(logo)}" class="w-12 h-12 rounded-xl object-cover border border-borderDark bg-darkBg">
+                            <div class="min-w-0">
+                                <h4 class="text-base font-bold text-white truncate">${Layout.escapeHtml(pub.name)}</h4>
+                                <p class="text-[11px] text-gray-400">/${Layout.escapeHtml(pub.slug)} • Chủ kênh: <span class="text-gray-200">${Layout.escapeHtml(pub.owner_name || 'Tác giả')}</span></p>
+                                <p class="text-[11px] text-gray-400 mt-0.5"><strong class="text-white">${pub.subscribers_count}</strong> người đăng ký • <strong class="text-white">${posts.length}</strong> bài viết</p>
+                            </div>
+                        </div>
+                    </div>
+                    ${pub.description ? `<p class="text-gray-300 leading-relaxed">${Layout.escapeHtml(pub.description)}</p>` : ''}
+                    <div class="space-y-2.5">
+                        <h5 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Bài viết đã xuất bản</h5>
+                        ${posts.length === 0
+                            ? `<div class="bg-darkBg border border-borderDark rounded-xl p-6 text-center text-gray-500">Kênh này chưa có bài viết nào được xuất bản.</div>`
+                            : posts.map(p => `
+                                <a href="post-detail.html?id=${encodeURIComponent(p.id)}" class="flex items-center gap-3 p-3 rounded-xl bg-darkBg border border-borderDark hover:border-substackOrange transition">
+                                    ${p.thumbnail_url ? `<img src="${Layout.escapeHtml(p.thumbnail_url)}" class="w-16 h-12 rounded-lg object-cover flex-shrink-0">` : `<div class="w-16 h-12 rounded-lg bg-cardBg flex items-center justify-center text-gray-500 flex-shrink-0"><i class="fa-regular fa-newspaper"></i></div>`}
+                                    <div class="min-w-0 flex-1">
+                                        <p class="font-bold text-white text-xs truncate">${Layout.escapeHtml(p.title)}</p>
+                                        <p class="text-[11px] text-gray-500 mt-0.5">${Layout.formatDate(p.published_at || p.created_at)}</p>
+                                    </div>
+                                    <i class="fa-solid fa-chevron-right text-gray-600 text-[10px]"></i>
+                                </a>
+                            `).join('')
+                        }
+                    </div>
+                `;
+            } catch (err) {
+                bodyEl.innerHTML = `<div class="py-8 text-center text-rose-400">Không tải được danh sách bài viết của kênh này.</div>`;
+            }
+        }
+
+        function closePubDetailModal() {
+            const modal = document.getElementById('pubDetailModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
+</body>
+</html>

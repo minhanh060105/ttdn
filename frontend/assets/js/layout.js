@@ -258,8 +258,10 @@ window.Layout = (function () {
             if (rerender) {
                 if (document.getElementById('appHeader')) renderHeader('appHeader');
                 if (document.getElementById('appSidebar')) {
+                    const pathname = (window.location.pathname || '').toLowerCase();
                     const activeHref = document.querySelector('#appSidebar nav a.bg-borderDark')?.getAttribute('href') || '';
-                    const activeNav = activeHref.includes('search') ? 'search'
+                    const activeNav = pathname.includes('publications.html') || activeHref.includes('publications') ? 'publications'
+                        : activeHref.includes('search') ? 'search'
                         : activeHref.includes('tag.html') ? 'tag'
                         : activeHref.includes('profile.html') ? 'profile'
                         : activeHref.includes('my-posts.html') ? 'my-posts'
@@ -268,7 +270,15 @@ window.Layout = (function () {
                     renderSidebar(activeNav, 'appSidebar');
                 }
                 if (document.getElementById('adminSidebar')) renderAdminSidebar(detectAdminNav(), 'adminSidebar');
-                if (document.getElementById('appBottomNav')) renderBottomNav('home', 'appBottomNav');
+                if (document.getElementById('appBottomNav')) {
+                    const pathname = (window.location.pathname || '').toLowerCase();
+                    const bottomNav = pathname.includes('publications.html') ? 'publications'
+                        : pathname.includes('search.html') ? 'search'
+                        : pathname.includes('tag.html') ? 'tag'
+                        : pathname.includes('profile.html') ? 'profile'
+                        : 'home';
+                    renderBottomNav(bottomNav, 'appBottomNav');
+                }
             }
 
             if (prevRole !== nextRole) {
@@ -736,6 +746,9 @@ window.Layout = (function () {
                             <a href="${basePath}profile.html?handle=${encodeURIComponent(user.handle)}" class="flex items-center space-x-2 px-3 py-2 hover:bg-borderDark text-gray-300">
                                 <i class="fa-regular fa-user w-4"></i><span data-i18n="header.profile_page">Xem trang hồ sơ</span>
                             </a>
+                            <a href="${basePath}publications.html" class="flex items-center space-x-2 px-3 py-2 hover:bg-borderDark text-gray-300">
+                                <i class="fa-solid fa-layer-group w-4"></i><span>Kênh xuất bản</span>
+                            </a>
                             ${role === 'blogger' || role === 'admin' ? `
                                 <a href="${basePath}my-posts.html" class="flex items-center space-x-2 px-3 py-2 hover:bg-borderDark text-gray-300">
                                     <i class="fa-regular fa-newspaper w-4"></i><span data-i18n="nav.my_posts">Bài viết của tôi</span>
@@ -850,8 +863,11 @@ window.Layout = (function () {
                         <i class="fa-solid fa-magnifying-glass w-5"></i>
                         <span data-i18n="nav.explore">Khám phá & Tìm kiếm</span>
                     </a>
+                    <a href="${basePath}publications.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'publications' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                        <i class="fa-solid fa-layer-group w-5"></i>
+                        <span>Kênh xuất bản</span>
+                    </a>
                     <a href="${basePath}tag.html?slug=trending" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'tag' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
-
                         <i class="fa-solid fa-hashtag w-5"></i>
                         <span data-i18n="nav.trending_topics">Chủ đề nổi bật</span>
                     </a>
@@ -988,28 +1004,32 @@ window.Layout = (function () {
 
         el.className = "md:hidden fixed bottom-0 left-0 right-0 bg-sidebarBg border-t border-borderDark flex items-center justify-around py-2 px-1 z-40 text-xs";
         el.innerHTML = `
-            <a href="${basePath}index.html" class="flex flex-col items-center py-1 px-3 ${activeNav === 'home' ? 'text-substackOrange' : 'text-gray-400'}">
+            <a href="${basePath}index.html" class="flex flex-col items-center py-1 px-2 ${activeNav === 'home' ? 'text-substackOrange' : 'text-gray-400'}">
                 <i class="fa-solid fa-house text-base"></i>
                 <span class="text-[10px] mt-1" data-i18n="nav.home">Trang chủ</span>
             </a>
-            <a href="${basePath}search.html" class="flex flex-col items-center py-1 px-3 ${activeNav === 'search' ? 'text-substackOrange' : 'text-gray-400'}">
-                <i class="fa-solid fa-magnifying-glass text-base"></i>
-                <span class="text-[10px] mt-1" data-i18n="nav.explore">Khám phá</span>
+            <a href="${basePath}publications.html" class="flex flex-col items-center py-1 px-2 ${activeNav === 'publications' ? 'text-substackOrange' : 'text-gray-400'}">
+                <i class="fa-solid fa-layer-group text-base"></i>
+                <span class="text-[10px] mt-1">Kênh</span>
             </a>
             ${role === 'blogger' || role === 'admin' ? `
-                <a href="${basePath}post-editor.html?new=true" class="flex flex-col items-center py-1 px-3 ${activeNav === 'create' ? 'text-substackOrange' : 'text-gray-400'}">
+                <a href="${basePath}post-editor.html?new=true" class="flex flex-col items-center py-1 px-2 ${activeNav === 'create' ? 'text-substackOrange' : 'text-gray-400'}">
                     <div class="w-8 h-8 rounded-full bg-substackOrange text-white flex items-center justify-center -mt-3 shadow-lg">
                         <i class="fa-solid fa-plus text-sm"></i>
                     </div>
                     <span class="text-[10px] mt-0.5" data-i18n="nav.create">Viết bài</span>
                 </a>
-            ` : ''}
-            <a href="${basePath}tag.html?slug=trending" class="flex flex-col items-center py-1 px-3 ${activeNav === 'tag' ? 'text-substackOrange' : 'text-gray-400'}">
-
+            ` : `
+                <a href="${basePath}search.html" class="flex flex-col items-center py-1 px-2 ${activeNav === 'search' ? 'text-substackOrange' : 'text-gray-400'}">
+                    <i class="fa-solid fa-magnifying-glass text-base"></i>
+                    <span class="text-[10px] mt-1" data-i18n="nav.explore">Khám phá</span>
+                </a>
+            `}
+            <a href="${basePath}tag.html?slug=trending" class="flex flex-col items-center py-1 px-2 ${activeNav === 'tag' ? 'text-substackOrange' : 'text-gray-400'}">
                 <i class="fa-solid fa-hashtag text-base"></i>
                 <span class="text-[10px] mt-1" data-i18n="nav.tags">Chủ đề</span>
             </a>
-            <a href="${role === 'guest' || !user ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user.handle)}" onclick="${role === 'guest' || !user ? 'Layout.openAuthModal()' : ''}" class="flex flex-col items-center py-1 px-3 ${activeNav === 'profile' ? 'text-substackOrange' : 'text-gray-400'}">
+            <a href="${role === 'guest' || !user ? '#' : basePath + 'profile.html?handle=' + encodeURIComponent(user.handle)}" onclick="${role === 'guest' || !user ? 'Layout.openAuthModal()' : ''}" class="flex flex-col items-center py-1 px-2 ${activeNav === 'profile' ? 'text-substackOrange' : 'text-gray-400'}">
                 <i class="fa-regular fa-user text-base"></i>
                 <span class="text-[10px] mt-1" data-i18n="nav.profile">Hồ sơ</span>
             </a>

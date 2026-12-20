@@ -105,7 +105,7 @@ export class PostsController {
     );
   }
 
-  @Patch(':id')
+   @Patch(':id')
   updateMine(
     @Param('id') id: string,
     @Headers('x-user-id') userIdHeader: string,
@@ -120,6 +120,7 @@ export class PostsController {
       cover_image?: string | null;
       category_id?: number | null;
       language_id?: number | null;
+      publication_id?: number | string | null;
       status?: 'draft' | 'pending';
     },
   ) {

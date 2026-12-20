@@ -111,7 +111,7 @@
             <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 shadow-sm">
                 <div class="flex items-center justify-between mb-3 border-b border-borderDark pb-2">
                     <h3 class="font-bold text-sm text-white" data-i18n="feed.suggested_authors">Tác giả đề xuất</h3>
-                    <a href="search.html" class="text-xs text-substackOrange hover:underline" data-i18n="feed.see_more">Xem thêm</a>
+                    <button type="button" onclick="openSuggestedAuthorsModal()" class="text-xs text-substackOrange hover:underline" data-i18n="feed.see_more">Xem thêm</button>
                 </div>
                 <div id="recommendedAuthorsList" class="space-y-3"></div>
             </div>
@@ -175,6 +175,21 @@
         </div>
     </div>
 
+    <div id="suggestedAuthorsModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-lg max-h-[82vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderDark">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-user-plus text-substackOrange"></i>
+                    <span>Tất cả tác giả đề xuất</span>
+                </h3>
+                <button type="button" onclick="closeSuggestedAuthorsModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="suggestedAuthorsModalBody" class="p-5 overflow-y-auto space-y-3 text-xs"></div>
+        </div>
+    </div>
+
     <nav id="appBottomNav"></nav>
 
     <script src="../assets/js/i18n.js"></script>
@@ -189,7 +204,9 @@
         const API_BASE_URL = 'http://localhost:3000/api';
         const POSTS_API_BASE = 'http://localhost:3000/posts';
         const SAVED_POSTS_KEY = 'saved_post_ids';
+        const INTERESTS_STORAGE_KEY = 'interest_category_ids';
         const POSTS_PER_PAGE = 5;
+        const SUGGESTED_PAGE_SIZE = 8;
 
         const FALLBACK_CATEGORIES = [
             { id: 1, slug: 'cong-nghe-ai', name: 'Công nghệ & AI' },
@@ -213,6 +230,8 @@
         let reportTarget = { type: 'post', postId: null, commentId: null };
         let pendingClipPost = null;
         let scrollObserver = null;
+        let suggestedAuthorsCache = [];
+        let suggestedAuthorsShownCount = 0;
         const followStatusMap = new Map();
 
         function tr(key, params, fallback) {
@@ -348,6 +367,108 @@
             modal.classList.remove('flex');
         }
 
+        function renderSuggestedModalRows(append = false) {
+            const body = document.getElementById('suggestedAuthorsModalBody');
+            if (!body) return;
+
+            const filtered = suggestedAuthorsCache.filter(u => !followStatusMap.get(String(u.id)));
+            if (filtered.length === 0) {
+                body.innerHTML = '<div class="py-8 text-center text-gray-500">Không còn tác giả mới nào để đề xuất.</div>';
+                return;
+            }
+
+            const nextSlice = filtered.slice(0, suggestedAuthorsShownCount);
+            const hasMore = filtered.length > suggestedAuthorsShownCount;
+
+            const rowsHtml = nextSlice.map(u => `
+                <div data-suggested-row class="flex items-center justify-between gap-3 p-3 rounded-xl bg-darkBg border border-borderDark">
+                    <a href="profile.html?handle=${encodeURIComponent(u.handle)}" class="flex items-center gap-3 min-w-0">
+                        <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
+                        <div class="min-w-0">
+                            <p class="font-bold text-white truncate hover:text-substackOrange transition">${Layout.escapeHtml(u.display_name || 'Tác giả')}</p>
+                            <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle || 'user')} • <strong class="text-gray-200">${Number(u.posts_count || 0)}</strong> bài • <strong class="text-gray-200">${Number(u.followers_count || 0)}</strong> theo dõi</p>
+                        </div>
+                    </a>
+                    ${renderFollowButtonHtml(u.id, 'text-[11px] px-3 py-1.5 flex-shrink-0')}
+                </div>
+            `).join('');
+
+            const footerHtml = hasMore
+                ? `<div id="suggestedLoadMoreWrap" class="pt-2 text-center">
+                        <button type="button" onclick="appendMoreSuggestedAuthors()" class="px-4 py-2 rounded-xl bg-cardBg hover:bg-borderDark border border-borderDark text-xs font-semibold text-gray-200 transition">
+                            Cuộn xuống hoặc bấm để xem thêm (${filtered.length - nextSlice.length} tác giả nữa)
+                        </button>
+                   </div>`
+                : `<p class="pt-2 text-center text-[11px] text-gray-500">Đã hiển thị hết danh sách đề xuất.</p>`;
+
+            const prevScrollTop = append ? body.scrollTop : 0;
+            body.innerHTML = rowsHtml + footerHtml;
+            if (append) body.scrollTop = prevScrollTop;
+
+            nextSlice.forEach(u => syncFollowButton(u.id));
+        }
+
+        function appendMoreSuggestedAuthors() {
+            const filtered = suggestedAuthorsCache.filter(u => !followStatusMap.get(String(u.id)));
+            if (suggestedAuthorsShownCount >= filtered.length) return;
+            suggestedAuthorsShownCount = Math.min(filtered.length, suggestedAuthorsShownCount + SUGGESTED_PAGE_SIZE);
+            renderSuggestedModalRows(true);
+        }
+
+        async function openSuggestedAuthorsModal() {
+            const modal = document.getElementById('suggestedAuthorsModal');
+            const body = document.getElementById('suggestedAuthorsModalBody');
+            if (!modal || !body) return;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            body.innerHTML = '<div class="py-8 text-center text-gray-400">Đang tải danh sách tác giả...</div>';
+
+            const currentUser = Layout.getCurrentUser?.();
+            const headers = {};
+            if (Layout.isLoggedIn() && currentUser?.id != null) {
+                headers['x-user-id'] = String(currentUser.id);
+            }
+
+            let interests = [];
+            try {
+                const raw = JSON.parse(localStorage.getItem(INTERESTS_STORAGE_KEY) || '[]');
+                if (Array.isArray(raw)) interests = raw.filter(Boolean);
+            } catch (_) {}
+
+            const params = new URLSearchParams({ limit: '50' });
+            if (interests.length > 0) params.set('interests', interests.join(','));
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/users/suggested-authors?${params.toString()}`, {
+                    headers,
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(4000)
+                });
+                const json = await res.json().catch(() => null);
+                suggestedAuthorsCache = Array.isArray(json?.data) ? json.data : [];
+                suggestedAuthorsShownCount = SUGGESTED_PAGE_SIZE;
+
+                renderSuggestedModalRows(false);
+
+                body.onscroll = () => {
+                    const nearBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 40;
+                    if (nearBottom) appendMoreSuggestedAuthors();
+                };
+            } catch (_) {
+                body.innerHTML = '<div class="py-8 text-center text-rose-400">Không tải được danh sách tác giả đề xuất.</div>';
+            }
+        }
+
+        function closeSuggestedAuthorsModal() {
+            const modal = document.getElementById('suggestedAuthorsModal');
+            const body = document.getElementById('suggestedAuthorsModalBody');
+            if (body) body.onscroll = null;
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('savePostNoteForm')?.addEventListener('submit', (e) => {
                 e.preventDefault();
@@ -363,6 +484,10 @@
                 closeSavePostNoteModal();
                 renderFeedUI(false);
                 Layout.showToast('Đã lưu ghi chú vào My Notes.', 'success');
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeSuggestedAuthorsModal();
             });
 
             const initPage = async () => {
@@ -1013,6 +1138,20 @@
                     followStatusMap.set(key, isFollowing);
                     applyFollowButtonsUI(key, isFollowing);
                     Layout.showToast(res?.message || (isFollowing ? tr('profile.follow_success', {}, 'Đã theo dõi tác giả!') : tr('profile.unfollow_success', {}, 'Đã hủy theo dõi tác giả.')), 'success');
+
+                    if (isFollowing) {
+                        const row = btn?.closest('[data-suggested-row]');
+                        if (row) {
+                            setTimeout(() => {
+                                row.remove();
+                                renderRecommendedAuthors();
+                                const modal = document.getElementById('suggestedAuthorsModal');
+                                if (modal && !modal.classList.contains('hidden')) {
+                                    renderSuggestedModalRows(true);
+                                }
+                            }, 650);
+                        }
+                    }
                 } catch (err) {
                     Layout.showToast(err?.message || tr('profile.follow_error', {}, 'Không thể cập nhật theo dõi.'), 'error');
                 }
@@ -1093,15 +1232,63 @@
             `).join('');
         }
 
-        function renderRecommendedAuthors() {
+        async function renderRecommendedAuthors() {
             const container = document.getElementById('recommendedAuthorsList');
             if (!container) return;
+
             const currentUser = Layout.getCurrentUser?.();
+            const headers = {};
+            if (Layout.isLoggedIn() && currentUser?.id != null) {
+                headers['x-user-id'] = String(currentUser.id);
+            }
+
+            let interests = [];
+            try {
+                const raw = JSON.parse(localStorage.getItem(INTERESTS_STORAGE_KEY) || '[]');
+                if (Array.isArray(raw)) interests = raw.filter(Boolean);
+            } catch (_) {}
+
+            const params = new URLSearchParams({ limit: '4' });
+            if (interests.length > 0) params.set('interests', interests.join(','));
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/users/suggested-authors?${params.toString()}`, {
+                    headers,
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(3500)
+                });
+                const json = await res.json().catch(() => null);
+                const apiAuthors = Array.isArray(json?.data) ? json.data : null;
+
+                if (res.ok && apiAuthors) {
+                    const filtered = apiAuthors.filter(u => !followStatusMap.get(String(u.id)));
+                    if (filtered.length === 0) {
+                        container.innerHTML = `<p class="text-xs text-gray-500">Không còn tác giả mới để đề xuất.</p>`;
+                        return;
+                    }
+                    container.innerHTML = filtered.slice(0, 3).map(u => `
+                        <div data-suggested-row class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
+                                <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(u.display_name)}" class="w-8 h-8 rounded-full object-cover border border-borderDark flex-shrink-0">
+                                <div class="truncate">
+                                    <p class="text-xs font-bold text-white truncate hover:underline">${Layout.escapeHtml(u.display_name)}</p>
+                                    <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
+                                </div>
+                            </div>
+                            ${renderFollowButtonHtml(u.id, 'text-[11px] px-2.5')}
+                        </div>
+                    `).join('');
+                    filtered.slice(0, 3).forEach(u => syncFollowButton(u.id));
+                    return;
+                }
+            } catch (_) {}
+
             const map = new Map();
             for (const p of allFeedPosts) {
                 if (p.author && p.author.handle) {
                     if (currentUser?.id && String(p.author.id) === String(currentUser.id)) continue;
                     const key = String(p.author.id || p.author.handle);
+                    if (followStatusMap.get(key)) continue;
                     if (!map.has(key)) map.set(key, p.author);
                 }
             }
@@ -1111,7 +1298,7 @@
                 return;
             }
             container.innerHTML = authors.map(u => `
-                <div class="flex items-center justify-between">
+                <div data-suggested-row class="flex items-center justify-between">
                     <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
                         <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(u.display_name)}" class="w-8 h-8 rounded-full object-cover border border-borderDark flex-shrink-0">
                         <div class="truncate">

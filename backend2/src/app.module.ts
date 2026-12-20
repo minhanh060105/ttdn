@@ -15,6 +15,7 @@ import { UsersService } from './users/users.service';
 import { FollowsModule } from './follows/follows.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ReportsModule } from './reports/reports.module';
+import { PublicationsModule } from './publications/publications.module';
 
 @Module({
   imports: [

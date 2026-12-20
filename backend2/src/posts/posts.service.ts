@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Post } from '../entities/post.entity';
+import { PublicationsService } from '../publications/publications.service';
 
 interface Actor {
   userId: number | null;
@@ -21,6 +22,7 @@ export class PostsService {
     @InjectRepository(Post)
     private readonly postRepo: Repository<Post>,
     private readonly dataSource: DataSource,
+    private readonly publicationsService: PublicationsService,
   ) {}
 
   private toSlug(input: string): string {
@@ -233,27 +235,24 @@ export class PostsService {
     };
   }
 
-  private async resolvePublicationId(authorId: number): Promise<string> {
-    const rows: Array<{ id: string | number }> = await this.dataSource
-      .query(
-        'SELECT id FROM publications WHERE author_id = ? OR user_id = ? ORDER BY id ASC LIMIT 1',
-        [authorId, authorId],
-      )
-      .catch(() => []);
-    if (rows?.[0]?.id != null) {
-      return String(rows[0].id);
+  private async resolvePublicationId(
+    authorId: number,
+    requestedPublicationId?: number | string | null,
+  ): Promise<string> {
+    if (requestedPublicationId != null && String(requestedPublicationId).trim() !== '') {
+      const pubId = Number(requestedPublicationId);
+      if (Number.isFinite(pubId) && pubId > 0) {
+        const found: Array<{ id: string | number }> = await this.dataSource
+          .query('SELECT id FROM publications WHERE id = ? LIMIT 1', [pubId])
+          .catch(() => []);
+        if (found?.[0]?.id != null) {
+          return String(found[0].id);
+        }
+      }
     }
 
-    const fallback: Array<{ id: string | number }> = await this.dataSource
-      .query('SELECT id FROM publications ORDER BY id ASC LIMIT 1')
-      .catch(() => []);
-    if (fallback?.[0]?.id != null) {
-      return String(fallback[0].id);
-    }
-
-    throw new BadRequestException(
-      'Không tìm thấy publication_id hợp lệ trong bảng publications.',
-    );
+    const defaultPub = await this.publicationsService.getOrCreateDefaultPublication(authorId);
+    return String(defaultPub.id);
   }
 
   private async resolveLanguageCode(languageId: number): Promise<string> {
@@ -331,10 +330,7 @@ export class PostsService {
     const targetStatus = dto.status === 'draft' ? 'draft' : 'pending';
     const languageId = dto.language_id != null ? Number(dto.language_id) : 1;
     const originalLanguage = await this.resolveLanguageCode(languageId);
-    const publicationId =
-      dto.publication_id != null && String(dto.publication_id).trim() !== ''
-        ? String(dto.publication_id)
-        : await this.resolvePublicationId(actor.userId);
+    const publicationId = await this.resolvePublicationId(actor.userId, dto.publication_id);
 
     const entity = this.postRepo.create({
       author_id: String(actor.userId),
@@ -373,6 +369,7 @@ export class PostsService {
       cover_image?: string | null;
       category_id?: number | null;
       language_id?: number | null;
+      publication_id?: number | string | null;
       status?: 'draft' | 'pending';
     },
   ) {
@@ -400,6 +397,12 @@ export class PostsService {
     if (dto.language_id !== undefined && dto.language_id != null) {
       post.language_id = Number(dto.language_id);
       post.original_language = await this.resolveLanguageCode(post.language_id);
+    }
+    if (dto.publication_id !== undefined && String(dto.publication_id).trim() !== '') {
+      post.publication_id = await this.resolvePublicationId(
+        Number(post.author_id),
+        dto.publication_id,
+      );
     }
 
     if (dto.status === 'draft') {
