@@ -1,6 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+export interface CreateReportNotificationInput {
+  userId?: number | null;
+  actorId?: number | null;
+  type?: 'report_handled' | 'moderation_action';
+  message?: string;
+  targetUrl?: string | null;
+}
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly dataSource: DataSource) {}
@@ -20,13 +28,24 @@ export class NotificationsService {
     }
   }
 
+  // Không tạo bảng notifications mới: thông báo kiểm duyệt được suy diễn trực tiếp từ bảng reports
+  async createReportNotification(_input: CreateReportNotificationInput) {
+    return { success: true, persisted: false };
+  }
+
+  async markAllRead(userIdRaw?: string) {
+    const userId = this.parseUserId(userIdRaw);
+    if (!userId) return { success: false, unread_count: 0 };
+    return { success: true, unread_count: 0 };
+  }
+
   async getNotifications(userIdRaw?: string) {
     const userId = this.parseUserId(userIdRaw);
     if (!userId) return { success: true, unread_count: 0, data: [] };
 
     const items: Array<{
       id: string;
-      type: 'follow' | 'reaction' | 'comment';
+      type: 'follow' | 'reaction' | 'comment' | 'report_handled' | 'moderation_action';
       actor_name: string;
       actor_handle: string;
       actor_avatar: string;
@@ -89,7 +108,7 @@ export class NotificationsService {
       });
     }
 
-    // 3. Ai đó bình luận bài viết của mình (bỏ c.deleted_at IS NULL)
+    // 3. Ai đó bình luận bài viết của mình
     const comments = await this.safeQuery(
       `SELECT c.id, c.user_id, c.post_id, c.created_at,
               u.display_name, u.handle, u.avatar_url, p.title, p.slug
@@ -111,6 +130,79 @@ export class NotificationsService {
         message: `đã bình luận bài viết "${r.title || r.slug}"`,
         target_url: `post-detail.html?slug=${encodeURIComponent(r.slug || '')}`,
         created_at: r.created_at,
+      });
+    }
+
+    // 4. Kết quả xử lý báo cáo cho người báo cáo
+    const handledReports = await this.safeQuery(
+      `SELECT r.id, r.status, r.action, r.handle_note, r.handled_at, r.handled_by,
+              r.target_type, r.target_id,
+              u.display_name, u.handle, u.avatar_url,
+              p.slug AS post_slug, p.title AS post_title
+       FROM reports r
+       LEFT JOIN users u ON u.id = r.handled_by
+       LEFT JOIN posts p ON p.id = r.target_id AND r.target_type = 'post'
+       WHERE r.reporter_id = ? AND r.status <> 'pending'
+       ORDER BY COALESCE(r.handled_at, r.created_at) DESC, r.id DESC
+       LIMIT 15`,
+      [userId],
+    );
+    for (const r of handledReports) {
+      const timeKey = r.handled_at || r.id;
+      const noteText = r.handle_note ? ` — Ghi chú: ${r.handle_note}` : '';
+      const msg =
+        r.status === 'dismissed'
+          ? `đã bác bỏ báo cáo #${r.id} của bạn${noteText}`
+          : `đã xử lý báo cáo #${r.id} (${r.action || 'resolved'})${noteText}`;
+
+      items.push({
+        id: `report-reporter-${r.id}-${timeKey}`,
+        type: 'report_handled',
+        actor_name: r.display_name || 'Quản trị viên',
+        actor_handle: r.handle || 'admin',
+        actor_avatar: r.avatar_url || 'https://i.pravatar.cc/150?u=admin',
+        message: msg,
+        target_url: r.post_slug
+          ? `post-detail.html?slug=${encodeURIComponent(r.post_slug)}`
+          : 'index.html',
+        created_at: r.handled_at || new Date().toISOString(),
+      });
+    }
+
+    // 5. Thông báo chế tài cho tác giả bài viết bị báo cáo
+    const penalizedPosts = await this.safeQuery(
+      `SELECT r.id, r.action, r.handle_note, r.handled_at, r.handled_by,
+              p.slug AS post_slug, p.title AS post_title,
+              u.display_name, u.handle, u.avatar_url
+       FROM reports r
+       INNER JOIN posts p ON p.id = r.target_id AND r.target_type = 'post'
+       LEFT JOIN users u ON u.id = r.handled_by
+       WHERE p.author_id = ?
+         AND r.status = 'resolved'
+         AND r.action IN ('delete_target', 'warn', 'ban_user')
+       ORDER BY COALESCE(r.handled_at, r.created_at) DESC, r.id DESC
+       LIMIT 15`,
+      [userId],
+    );
+    for (const r of penalizedPosts) {
+      const timeKey = r.handled_at || r.id;
+      const actionLabel =
+        r.action === 'ban_user'
+          ? 'tài khoản bị khóa'
+          : r.action === 'warn'
+            ? 'nhận cảnh cáo kiểm duyệt'
+            : 'bài viết bị gỡ';
+      const noteText = r.handle_note ? ` (${r.handle_note})` : '';
+
+      items.push({
+        id: `report-author-${r.id}-${timeKey}`,
+        type: 'moderation_action',
+        actor_name: r.display_name || 'Quản trị viên',
+        actor_handle: r.handle || 'admin',
+        actor_avatar: r.avatar_url || 'https://i.pravatar.cc/150?u=admin',
+        message: `Thông báo kiểm duyệt: ${actionLabel} cho "${r.post_title || r.post_slug || `#${r.id}`}"${noteText}`,
+        target_url: 'my-posts.html',
+        created_at: r.handled_at || new Date().toISOString(),
       });
     }
 

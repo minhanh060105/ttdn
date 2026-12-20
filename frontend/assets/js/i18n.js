@@ -38,7 +38,6 @@ window.I18n = (function () {
         } catch (_) {}
     }
 
-    // Lấy danh sách ngôn ngữ đang hỗ trợ (luôn dùng chung nguồn MockData.languages)
     function getSupportedLanguages() {
         if (window.MockData && Array.isArray(window.MockData.languages)) {
             const active = window.MockData.languages.filter(l => l.is_active);
@@ -50,7 +49,6 @@ window.I18n = (function () {
         ];
     }
 
-    // Lấy ngôn ngữ hiện tại từ storage/user, chỉ chấp nhận ngôn ngữ đang bật
     function getCurrentLang() {
         const supported = getSupportedLanguages();
         const supportedCodes = supported.map(l => String(l.code).toLowerCase());
@@ -74,7 +72,6 @@ window.I18n = (function () {
 
     let activeLang = getCurrentLang();
 
-    // Xác định đường dẫn tương đối tới thư mục locales/ cho mọi trang
     function getLocalesBasePath() {
         const script = document.querySelector('script[src*="i18n.js"]');
         if (script) {
@@ -90,7 +87,6 @@ window.I18n = (function () {
         return 'frontend/locales/';
     }
 
-    // Tải tệp ngôn ngữ qua fetch với cơ chế cache
     async function loadLanguage(langCode) {
         if (!langCode) return null;
         const code = String(langCode).toLowerCase();
@@ -112,7 +108,6 @@ window.I18n = (function () {
         }
     }
 
-    // Dịch một khóa với tham số và fallback tự động về tiếng Việt
     function t(key, params = {}, fallback = '') {
         if (!key) return '';
         let template = null;
@@ -133,7 +128,6 @@ window.I18n = (function () {
         return String(template);
     }
 
-    // Áp dụng bản dịch lên toàn bộ DOM hoặc một container cụ thể
     function applyI18n(container = document) {
         if (!container) return;
 
@@ -164,7 +158,6 @@ window.I18n = (function () {
         document.documentElement.setAttribute('lang', activeLang);
     }
 
-    // Đổi ngôn ngữ hiển thị (Layout.selectLanguage chịu trách nhiệm reload / gọi API feed)
     async function setLang(newLang) {
         if (!newLang) return false;
         const normalized = String(newLang).toLowerCase();
@@ -185,7 +178,6 @@ window.I18n = (function () {
         return true;
     }
 
-    // Khởi tạo: nạp từ điển ngay từ đầu, sau đó áp dụng khi DOM sẵn sàng
     function init() {
         if (initPromise) return initPromise;
         initPromise = (async () => {
@@ -209,7 +201,6 @@ window.I18n = (function () {
         return initPromise;
     }
 
-    // Cho phép trang chờ từ điển sẵn sàng trước khi render nội dung động
     function ready(callback) {
         return init().then(() => {
             if (typeof callback === 'function') callback();

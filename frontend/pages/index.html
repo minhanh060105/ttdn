@@ -63,10 +63,10 @@
 
             <div class="mb-5 space-y-2.5">
                 <div id="feedModeTabs" class="hidden items-center gap-2 text-xs">
-                    <button type="button" data-feed-mode="for_you" onclick="switchFeedMode('for_you')" class="px-4 py-1.5 rounded-full font-semibold bg-substackOrange text-white transition">
+                    <button type="button" data-feed-mode="for_you" data-i18n="feed.for_you" onclick="switchFeedMode('for_you')" class="px-4 py-1.5 rounded-full font-semibold bg-substackOrange text-white transition">
                         Đề xuất cho bạn
                     </button>
-                    <button type="button" data-feed-mode="following" onclick="switchFeedMode('following')" class="px-4 py-1.5 rounded-full font-semibold bg-cardBg text-gray-300 border border-borderDark hover:border-substackOrange transition">
+                    <button type="button" data-feed-mode="following" data-i18n="feed.following_feed" onclick="switchFeedMode('following')" class="px-4 py-1.5 rounded-full font-semibold bg-cardBg text-gray-300 border border-borderDark hover:border-substackOrange transition">
                         Đang theo dõi
                     </button>
                 </div>
@@ -155,7 +155,7 @@
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
                 <h3 class="font-bold text-white text-sm flex items-center space-x-2">
                     <i class="fa-regular fa-note-sticky text-substackOrange"></i>
-                    <span>Lưu ghi chú vào My Notes</span>
+                    <span data-i18n="feed.save_note_modal_title">Lưu ghi chú vào My Notes</span>
                 </h3>
                 <button type="button" onclick="closeSavePostNoteModal()" class="text-gray-400 hover:text-white">
                     <i class="fa-solid fa-xmark"></i>
@@ -168,8 +168,8 @@
                 <textarea id="clippedNoteContent" rows="4" maxlength="280" placeholder="Viết ghi chú cho bài này (có thể để trống)..." class="w-full bg-darkBg border border-borderDark rounded-xl p-3 text-xs sm:text-sm text-white focus:outline-none focus:border-substackOrange resize-none"></textarea>
                 <input type="url" id="clippedNoteImage" placeholder="Link ảnh tùy chọn (https://...)" class="w-full bg-darkBg border border-borderDark rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-substackOrange">
                 <div class="flex justify-end space-x-2 pt-2 border-t border-borderDark">
-                    <button type="button" onclick="closeSavePostNoteModal()" class="px-4 py-2 bg-cardBg text-gray-300 text-xs rounded-xl hover:bg-borderDark">Hủy</button>
-                    <button type="submit" class="px-5 py-2 bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold rounded-xl shadow">Lưu vào My Notes</button>
+                    <button type="button" onclick="closeSavePostNoteModal()" class="px-4 py-2 bg-cardBg text-gray-300 text-xs rounded-xl hover:bg-borderDark" data-i18n="common.cancel">Hủy</button>
+                    <button type="submit" class="px-5 py-2 bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold rounded-xl shadow" data-i18n="feed.save_to_my_notes">Lưu vào My Notes</button>
                 </div>
             </form>
         </div>
@@ -180,7 +180,7 @@
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderDark">
                 <h3 class="text-sm font-bold text-white flex items-center gap-2">
                     <i class="fa-solid fa-user-plus text-substackOrange"></i>
-                    <span>Tất cả tác giả đề xuất</span>
+                    <span data-i18n="feed.suggested_authors_all">Tất cả tác giả đề xuất</span>
                 </h3>
                 <button type="button" onclick="closeSuggestedAuthorsModal()" class="text-gray-400 hover:text-white">
                     <i class="fa-solid fa-xmark"></i>
@@ -236,6 +236,14 @@
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function escapeAttrSelector(value) {
+            const str = String(value ?? '');
+            if (window.CSS && typeof window.CSS.escape === 'function') {
+                return window.CSS.escape(str);
+            }
+            return str.replace(/["\\]/g, '\\$&');
         }
 
         function getPostViews(post) {
@@ -347,7 +355,7 @@
                 pendingClipPost = post;
                 const authorName = post.author?.display_name || post.author_name || '';
                 document.getElementById('clippedPostPreview').innerHTML = `
-                    <div class="text-[11px] text-substackOrange font-semibold">Bài viết đính kèm</div>
+                    <div class="text-[11px] text-substackOrange font-semibold">${Layout.escapeHtml(tr('feed.attached_post', {}, 'Bài viết đính kèm'))}</div>
                     <div class="font-bold text-white line-clamp-2">${Layout.escapeHtml(post.title || '')}</div>
                     ${authorName ? `<div class="text-[11px] text-gray-400">${Layout.escapeHtml(authorName)}</div>` : ''}
                 `;
@@ -373,7 +381,7 @@
 
             const filtered = suggestedAuthorsCache.filter(u => !followStatusMap.get(String(u.id)));
             if (filtered.length === 0) {
-                body.innerHTML = '<div class="py-8 text-center text-gray-500">Không còn tác giả mới nào để đề xuất.</div>';
+                body.innerHTML = `<div class="py-8 text-center text-gray-500">${Layout.escapeHtml(tr('feed.no_more_suggested_authors', {}, 'Không còn tác giả mới nào để đề xuất.'))}</div>`;
                 return;
             }
 
@@ -386,7 +394,7 @@
                         <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
                         <div class="min-w-0">
                             <p class="font-bold text-white truncate hover:text-substackOrange transition">${Layout.escapeHtml(u.display_name || 'Tác giả')}</p>
-                            <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle || 'user')} • <strong class="text-gray-200">${Number(u.posts_count || 0)}</strong> bài • <strong class="text-gray-200">${Number(u.followers_count || 0)}</strong> theo dõi</p>
+                            <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle || 'user')} • <strong class="text-gray-200">${Number(u.posts_count || 0)}</strong> ${Layout.escapeHtml(tr('feed.posts_unit', {}, 'bài'))} • <strong class="text-gray-200">${Number(u.followers_count || 0)}</strong> ${Layout.escapeHtml(tr('feed.followers_unit', {}, 'theo dõi'))}</p>
                         </div>
                     </a>
                     ${renderFollowButtonHtml(u.id, 'text-[11px] px-3 py-1.5 flex-shrink-0')}
@@ -396,10 +404,10 @@
             const footerHtml = hasMore
                 ? `<div id="suggestedLoadMoreWrap" class="pt-2 text-center">
                         <button type="button" onclick="appendMoreSuggestedAuthors()" class="px-4 py-2 rounded-xl bg-cardBg hover:bg-borderDark border border-borderDark text-xs font-semibold text-gray-200 transition">
-                            Cuộn xuống hoặc bấm để xem thêm (${filtered.length - nextSlice.length} tác giả nữa)
+                            ${Layout.escapeHtml(tr('feed.load_more_authors', { count: filtered.length - nextSlice.length }, `Cuộn xuống hoặc bấm để xem thêm (${filtered.length - nextSlice.length} tác giả nữa)`))}
                         </button>
                    </div>`
-                : `<p class="pt-2 text-center text-[11px] text-gray-500">Đã hiển thị hết danh sách đề xuất.</p>`;
+                : `<p class="pt-2 text-center text-[11px] text-gray-500">${Layout.escapeHtml(tr('feed.end_suggested_authors', {}, 'Đã hiển thị hết danh sách đề xuất.'))}</p>`;
 
             const prevScrollTop = append ? body.scrollTop : 0;
             body.innerHTML = rowsHtml + footerHtml;
@@ -422,7 +430,7 @@
 
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            body.innerHTML = '<div class="py-8 text-center text-gray-400">Đang tải danh sách tác giả...</div>';
+            body.innerHTML = `<div class="py-8 text-center text-gray-400">${Layout.escapeHtml(tr('feed.loading_authors', {}, 'Đang tải danh sách tác giả...'))}</div>`;
 
             const currentUser = Layout.getCurrentUser?.();
             const headers = {};
@@ -456,7 +464,7 @@
                     if (nearBottom) appendMoreSuggestedAuthors();
                 };
             } catch (_) {
-                body.innerHTML = '<div class="py-8 text-center text-rose-400">Không tải được danh sách tác giả đề xuất.</div>';
+                body.innerHTML = `<div class="py-8 text-center text-rose-400">${Layout.escapeHtml(tr('feed.load_authors_error', {}, 'Không tải được danh sách tác giả đề xuất.'))}</div>`;
             }
         }
 
@@ -483,7 +491,7 @@
 
                 closeSavePostNoteModal();
                 renderFeedUI(false);
-                Layout.showToast('Đã lưu ghi chú vào My Notes.', 'success');
+                Layout.showToast(tr('feed.note_saved', {}, 'Đã lưu ghi chú vào My Notes.'), 'success');
             });
 
             document.addEventListener('keydown', (e) => {
@@ -508,15 +516,20 @@
                     if (!e.target.closest('[data-menu-wrap]')) closeAllActionMenus();
                 });
 
-                window.addEventListener('languageChanged', async () => {
+                const onLanguageChanged = async () => {
+                    try { sessionStorage.removeItem(FEED_SEEN_KEY); } catch (_) {}
                     Layout.renderHeader('appHeader');
                     Layout.renderSidebar('home', 'appSidebar');
                     Layout.renderBottomNav('home', 'appBottomNav');
+                    window.NotificationsUI?.refreshBadge?.();
                     initRoleUI();
                     syncFeedModeTabsUI();
                     await renderCategoryFilterChips();
                     await fetchHomeFeed(true);
-                });
+                };
+
+                window.addEventListener('languageChanged', onLanguageChanged);
+                window.addEventListener('i18n:changed', onLanguageChanged);
 
                 window.addEventListener('demoStateChanged', () => {
                     followStatusMap.clear();
@@ -706,7 +719,7 @@
             let loadedPosts = [];
 
             try {
-                const lang = window.I18n ? I18n.getCurrentLang() : 'vi';
+                const lang = (window.I18n ? I18n.getCurrentLang() : 'vi').toLowerCase().slice(0, 2);
                 const seenIds = getSeenPostIds();
                 const user = Layout.getCurrentUser?.();
                 const headers = {};
@@ -716,6 +729,7 @@
 
                 const qs = new URLSearchParams({
                     lang,
+                    strict_lang: '1',
                     feed: currentFeedMode,
                     seen: seenIds.join(',')
                 });
@@ -797,7 +811,7 @@
                                 <div id="${menuId}" data-action-menu class="hidden absolute right-0 mt-1 w-52 bg-cardBg border border-borderDark rounded-xl shadow-xl py-1.5 z-30 text-xs">
                                     <button type="button" onclick="openSavePostNoteModal(${Number(post.id)})" class="w-full px-3.5 py-2 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
                                         <i class="${isSaved ? 'fa-solid fa-bookmark text-substackOrange' : 'fa-regular fa-bookmark text-gray-400'}"></i>
-                                        <span>${Layout.escapeHtml(isSaved ? 'Lưu ghi chú (đã có)' : tr('feed.save_note', {}, 'Lưu ghi chú'))}</span>
+                                        <span>${Layout.escapeHtml(isSaved ? tr('feed.save_note_saved', {}, 'Lưu ghi chú (đã có)') : tr('feed.save_note', {}, 'Lưu ghi chú'))}</span>
                                     </button>
                                     <button type="button" onclick="copyPostLink('${Layout.escapeHtml(post.slug || '')}')" class="w-full px-3.5 py-2 text-left text-gray-200 hover:bg-borderDark flex items-center space-x-2">
                                         <i class="fa-solid fa-link text-gray-400"></i>
@@ -979,7 +993,8 @@
 
         function applyFollowButtonsUI(authorId, isFollowing) {
             const key = String(authorId);
-            document.querySelectorAll(`[data-follow-author="${CSS.escape(key)}"]`).forEach(btn => {
+            const escaped = escapeAttrSelector(key);
+            document.querySelectorAll(`[data-follow-author="${escaped}"]`).forEach(btn => {
                 btn.classList.toggle('followed', isFollowing);
                 btn.classList.toggle('bg-substackOrange', isFollowing);
                 btn.classList.toggle('text-white', isFollowing);
@@ -1263,7 +1278,7 @@
                 if (res.ok && apiAuthors) {
                     const filtered = apiAuthors.filter(u => !followStatusMap.get(String(u.id)));
                     if (filtered.length === 0) {
-                        container.innerHTML = `<p class="text-xs text-gray-500">Không còn tác giả mới để đề xuất.</p>`;
+                        container.innerHTML = `<p class="text-xs text-gray-500">${Layout.escapeHtml(tr('feed.no_more_suggested_authors', {}, 'Không còn tác giả mới để đề xuất.'))}</p>`;
                         return;
                     }
                     container.innerHTML = filtered.slice(0, 3).map(u => `

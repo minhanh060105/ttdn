@@ -49,12 +49,12 @@
             <div class="border-b border-borderDark flex space-x-6 text-sm font-semibold">
                 <button type="button" id="tabPostsBtn" onclick="switchTab('posts')" class="pb-3 text-white border-b-2 border-substackOrange flex items-center space-x-2">
                     <i class="fa-regular fa-newspaper"></i>
-                    <span data-i18n="profile.tab_posts">Bài viết</span>
+                    <span data-i18n="profile.posts">Bài viết</span>
                     <span id="tabPostsCount" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
                 </button>
                 <button type="button" id="tabNotesBtn" onclick="switchTab('notes')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2">
                     <i class="fa-regular fa-note-sticky"></i>
-                    <span data-i18n="profile.tab_notes">Ghi chú</span>
+                    <span data-i18n="profile.notes">Ghi chú</span>
                     <span id="tabNotesCount" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
                 </button>
             </div>
@@ -83,20 +83,20 @@
             <div class="space-y-3 text-xs">
                 <!-- Khu vực tải ảnh đại diện -->
                 <div class="flex items-center space-x-4 pb-2">
-                    <img id="editAvatarPreview" src="https://i.pravatar.cc/150" alt="Avatar preview" class="w-16 h-16 rounded-full object-cover border-2 border-borderDark flex-shrink-0 bg-darkBg">
+                    <img id="editAvatarPreview" src="https://i.pravatar.cc/150" alt="Avatar preview" data-i18n-alt="upload.preview_alt" class="w-16 h-16 rounded-full object-cover border-2 border-borderDark flex-shrink-0 bg-darkBg">
                     <div class="space-y-1.5 flex-1">
-                        <label class="block text-gray-300 font-semibold">Ảnh đại diện</label>
+                        <label class="block text-gray-300 font-semibold" data-i18n="profile.avatar_label">Ảnh đại diện</label>
                         <div class="flex items-center gap-2 flex-wrap">
                             <input type="file" id="editAvatarFileInput" accept="image/*" class="hidden" onchange="handleAvatarFileChange(event)">
                             <button type="button" onclick="document.getElementById('editAvatarFileInput').click()" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark border border-borderDark text-white rounded-lg transition flex items-center space-x-1.5">
                                 <i class="fa-solid fa-upload text-substackOrange"></i>
-                                <span>Chọn ảnh từ máy</span>
+                                <span data-i18n="upload.choose">Chọn ảnh từ máy</span>
                             </button>
-                            <button type="button" onclick="clearAvatarPreview()" class="px-2.5 py-1.5 text-gray-400 hover:text-rose-400 rounded-lg transition">
+                            <button type="button" onclick="clearAvatarPreview()" class="px-2.5 py-1.5 text-gray-400 hover:text-rose-400 rounded-lg transition" data-i18n="upload.remove">
                                 Xóa ảnh
                             </button>
                         </div>
-                        <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WebP (tự động nén gọn).</p>
+                        <p class="text-[11px] text-gray-500" data-i18n="profile.avatar_upload_hint">Hỗ trợ JPG, PNG, WebP (tự động nén gọn).</p>
                     </div>
                 </div>
 
@@ -114,7 +114,7 @@
                 </div>
                 <div>
                     <label class="block text-gray-400 mb-1" data-i18n="profile.avatar_url">Đường dẫn ảnh đại diện (Avatar URL hoặc dán link)</label>
-                    <input type="text" id="editAvatarUrl" oninput="syncAvatarPreviewFromInput(this.value)" placeholder="https://... hoặc chọn ảnh từ máy ở trên" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    <input type="text" id="editAvatarUrl" oninput="syncAvatarPreviewFromInput(this.value)" placeholder="https://..." data-i18n-placeholder="profile.avatar_url_placeholder" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                 </div>
             </div>
 
@@ -131,7 +131,7 @@
             <div class="flex items-center justify-between px-5 py-4 border-b border-borderDark">
                 <h3 id="followListModalTitle" class="text-sm font-bold text-white flex items-center space-x-2">
                     <i class="fa-solid fa-users text-substackOrange"></i>
-                    <span data-i18n="profile.followers">Người theo dõi</span>
+                    <span data-i18n="profile.followers_tab">Người theo dõi</span>
                 </h3>
                 <button type="button" onclick="closeFollowListModal()" class="text-gray-400 hover:text-white">
                     <i class="fa-solid fa-xmark"></i>
@@ -148,17 +148,17 @@
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md p-6 relative shadow-2xl space-y-4 text-xs">
             <h3 class="font-bold text-white text-sm flex items-center space-x-2 text-rose-400">
                 <i class="fa-solid fa-flag"></i>
-                <span data-i18n="profile.report_note_title">Báo cáo ghi chú vi phạm</span>
+                <span data-i18n="profile.report_title">Báo cáo ghi chú vi phạm</span>
             </h3>
-            <p class="text-gray-400" data-i18n="profile.report_note_desc">Chọn lý do báo cáo ghi chú này:</p>
+            <p class="text-gray-400" data-i18n="profile.report_hint">Chọn lý do báo cáo ghi chú này:</p>
             <div class="space-y-2">
                 <label class="flex items-center space-x-2 p-2 bg-darkBg rounded-lg cursor-pointer">
-                    <input type="radio" name="noteReportReason" value="Spam hoặc quảng cáo phiền toái" checked>
+                    <input type="radio" name="noteReportReason" value="spam" checked>
                     <span data-i18n="profile.report_reason_spam">Spam hoặc quảng cáo phiền toái</span>
                 </label>
                 <label class="flex items-center space-x-2 p-2 bg-darkBg rounded-lg cursor-pointer">
-                    <input type="radio" name="noteReportReason" value="Nội dung quấy rối hoặc xúc phạm">
-                    <span data-i18n="profile.report_reason_harassment">Nội dung quấy rối hoặc xúc phạm</span>
+                    <input type="radio" name="noteReportReason" value="harassment">
+                    <span data-i18n="detail.report_reason_harass">Nội dung quấy rối hoặc xúc phạm</span>
                 </label>
             </div>
             <div class="flex justify-end space-x-2 pt-2">
@@ -229,13 +229,14 @@
             if (!file) return;
 
             if (!file.type.startsWith('image/')) {
-                Layout.showToast('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP...).', 'warning');
+                Layout.showToast(tr('upload.invalid_type', {}, 'Only PNG, JPG or WEBP images are accepted.'), 'warning');
                 event.target.value = '';
                 return;
             }
 
-            if (file.size > 5 * 1024 * 1024) {
-                Layout.showToast('Dung lượng ảnh tối đa là 5MB.', 'warning');
+            const MAX_MB = 5;
+            if (file.size > MAX_MB * 1024 * 1024) {
+                Layout.showToast(tr('upload.too_large', { max: MAX_MB }, `The image exceeds the ${MAX_MB}MB size limit.`), 'warning');
                 event.target.value = '';
                 return;
             }
@@ -267,10 +268,10 @@
                     const base64Url = canvas.toDataURL('image/jpeg', 0.8);
                     document.getElementById('editAvatarUrl').value = base64Url;
                     document.getElementById('editAvatarPreview').src = base64Url;
-                    Layout.showToast('Đã chọn ảnh đại diện. Nhấn "Lưu thay đổi" để cập nhật.', 'info');
+                    Layout.showToast(tr('profile.avatar_selected_toast', {}, 'Avatar selected. Click "Save changes" to update.'), 'info');
                 };
                 img.onerror = () => {
-                    Layout.showToast('Không thể đọc tệp ảnh này.', 'error');
+                    Layout.showToast(tr('upload.read_error', {}, 'Could not read this image file. Please try again.'), 'error');
                 };
                 img.src = e.target.result;
             };
@@ -288,11 +289,7 @@
 
                 await loadProfile();
 
-                window.addEventListener('demoStateChanged', () => {
-                    loadProfile();
-                });
-
-                window.addEventListener('languageChanged', () => {
+                const refreshOnLangChange = () => {
                     Layout.renderHeader('appHeader');
                     Layout.renderSidebar('profile', 'appSidebar');
                     Layout.renderBottomNav('profile', 'appBottomNav');
@@ -302,7 +299,14 @@
                     } else {
                         loadProfile();
                     }
+                };
+
+                window.addEventListener('demoStateChanged', () => {
+                    loadProfile();
                 });
+
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
             };
 
             if (window.I18n && typeof window.I18n.ready === 'function') {
@@ -338,7 +342,7 @@
                     );
                 }
             } catch (err) {
-                console.warn('Không tải thêm được danh sách bài viết từ /api/posts:', err);
+                console.warn('Profile posts API fallback:', err);
             }
         }
 
@@ -374,13 +378,13 @@
             }
 
             if (state === 'error') {
-                headerBox.innerHTML = `<h2 class="text-base font-bold text-rose-400">${Layout.escapeHtml(tr('profile.load_error_title', {}, 'Lỗi không thể tải thông tin hồ sơ'))}</h2>`;
+                headerBox.innerHTML = `<h2 class="text-base font-bold text-rose-400">${Layout.escapeHtml(tr('profile.load_error_header', {}, 'Unable to load profile information'))}</h2>`;
                 contentArea.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
-                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('profile.server_error_title', {}, 'Không thể kết nối máy chủ'))}</h3>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('common.try_again_later', {}, 'Vui lòng thử lại sau.'))}</p>
-                        <button type="button" onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(tr('common.retry', {}, 'Thử lại'))}</button>
+                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('profile.load_error_title', {}, 'Cannot connect to the server'))}</h3>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.load_error_desc', {}, 'Please try again later.'))}</p>
+                        <button type="button" onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(tr('common.retry', {}, 'Retry'))}</button>
                     </div>
                 `;
                 return;
@@ -411,7 +415,7 @@
                     apiNotFound = true;
                 }
             } catch (apiErr) {
-                console.warn('API Backend người dùng không phản hồi, chuyển sang MockData:', apiErr);
+                console.warn('User API fallback to MockData:', apiErr);
             }
 
             isUsingDatabase = false;
@@ -425,8 +429,8 @@
                 headerBox.innerHTML = `
                     <div class="text-center py-6 space-y-2">
                         <i class="fa-regular fa-user text-3xl text-gray-500"></i>
-                        <h2 class="text-lg font-bold text-white">${Layout.escapeHtml(tr('profile.not_found_title', {}, 'Người dùng không tồn tại'))}</h2>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.not_found_desc', { handle: handleParam }, `Không tìm thấy tài khoản với tên định danh @${handleParam}`))}</p>
+                        <h2 class="text-lg font-bold text-white">${Layout.escapeHtml(tr('profile.not_found', {}, 'This user could not be found.'))}</h2>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.not_found_desc', { handle: handleParam }, `No account found with the handle @${handleParam}`))}</p>
                     </div>
                 `;
                 contentArea.innerHTML = '';
@@ -454,7 +458,7 @@
                     currentFollowStats = stats;
                 }
             } catch (err) {
-                console.warn('Không tải được thống kê follow từ API:', err);
+                console.warn('Follow stats API fallback:', err);
             }
         }
 
@@ -481,19 +485,19 @@
                         <div class="space-y-1">
                             <div class="flex items-center space-x-2 flex-wrap">
                                 <h1 class="text-xl sm:text-2xl font-bold text-white">${Layout.escapeHtml(user.display_name || user.handle)}</h1>
-                                ${roleId === 1 ? '<span class="bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full">ADMIN</span>' : ''}
-                                ${roleId === 2 ? '<span class="bg-substackOrange/20 text-substackOrange border border-substackOrange/30 text-[10px] font-bold px-2 py-0.5 rounded-full">BLOGGER</span>' : ''}
+                                ${roleId === 1 ? `<span class="bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full">${Layout.escapeHtml(tr('profile.role_admin', {}, 'ADMIN'))}</span>` : ''}
+                                ${roleId === 2 ? `<span class="bg-substackOrange/20 text-substackOrange border border-substackOrange/30 text-[10px] font-bold px-2 py-0.5 rounded-full">${Layout.escapeHtml(tr('profile.role_blogger', {}, 'BLOGGER'))}</span>` : ''}
                             </div>
                             <p class="text-xs text-gray-400">@${Layout.escapeHtml(user.handle)}</p>
                             <div class="flex items-center space-x-3 text-xs sm:text-sm text-gray-400 pt-1.5">
                                 <button type="button" onclick="openFollowListModal('followers')" class="group hover:text-white transition flex items-baseline space-x-1">
                                     <strong id="profileFollowersCount" class="text-white font-semibold tabular-nums group-hover:text-substackOrange transition">${followersCount}</strong>
-                                    <span>${Layout.escapeHtml(tr('profile.followers', {}, 'người theo dõi'))}</span>
+                                    <span>${Layout.escapeHtml(tr('profile.followers_tab', {}, 'Followers'))}</span>
                                 </button>
                                 <span class="text-gray-600">•</span>
                                 <button type="button" onclick="openFollowListModal('following')" class="group hover:text-white transition flex items-baseline space-x-1">
                                     <strong id="profileFollowingCount" class="text-white font-semibold tabular-nums group-hover:text-substackOrange transition">${followingCount}</strong>
-                                    <span>${Layout.escapeHtml(tr('profile.following', {}, 'đang theo dõi'))}</span>
+                                    <span>${Layout.escapeHtml(tr('profile.following_tab', {}, 'Following'))}</span>
                                 </button>
                             </div>
                         </div>
@@ -503,19 +507,19 @@
                         ${isOwner ? `
                             <button type="button" onclick="openEditProfileModal()" class="w-full sm:w-auto bg-cardBg hover:bg-borderDark border border-borderDark text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition shadow flex items-center justify-center space-x-2">
                                 <i class="fa-solid fa-pen-to-square"></i>
-                                <span>${Layout.escapeHtml(tr('profile.edit_btn', {}, 'Chỉnh sửa hồ sơ'))}</span>
+                                <span>${Layout.escapeHtml(tr('profile.edit', {}, 'Edit profile'))}</span>
                             </button>
                         ` : `
                             <button type="button" id="profileFollowBtn" onclick="toggleFollowProfile(this)" class="w-full sm:w-auto min-w-[132px] ${isFollowing ? 'followed bg-cardBg hover:bg-borderDark border border-borderDark text-gray-200' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'} text-xs font-bold px-5 py-2.5 rounded-full transition shadow-sm flex items-center justify-center space-x-1.5">
                                 <i class="fa-solid ${isFollowing ? 'fa-check' : 'fa-plus'} text-[10px]"></i>
-                                <span class="font-bold">${Layout.escapeHtml(isFollowing ? tr('feed.following', {}, 'Đang theo dõi') : tr('feed.follow', {}, 'Theo dõi'))}</span>
+                                <span class="font-bold">${Layout.escapeHtml(isFollowing ? tr('feed.following', {}, 'Following') : tr('feed.follow', {}, 'Follow'))}</span>
                             </button>
                         `}
                     </div>
                 </div>
 
                 <div class="mt-4 pt-4 border-t border-borderDark text-xs sm:text-sm text-gray-300 leading-relaxed">
-                    ${Layout.escapeHtml(user.bio || tr('profile.no_bio', {}, 'Chưa cập nhật phần tự giới thiệu bản thân.'))}
+                    ${Layout.escapeHtml(user.bio || tr('profile.no_bio', {}, 'No bio has been added yet.'))}
                 </div>
             `;
         }
@@ -525,7 +529,7 @@
             Layout.requireAuth(async () => {
                 const currentUser = Layout.getCurrentUser();
                 if (String(currentUser?.id) === String(currentProfileUser.id)) {
-                    Layout.showToast(tr('profile.cannot_follow_self', {}, 'Bạn không thể tự theo dõi chính mình.'), 'warning');
+                    Layout.showToast(tr('profile.cannot_follow_self', {}, 'You cannot follow yourself.'), 'warning');
                     return;
                 }
 
@@ -541,7 +545,7 @@
                     btn.className = `w-full sm:w-auto min-w-[132px] ${isFollowing ? 'followed bg-cardBg hover:bg-borderDark border border-borderDark text-gray-200' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'} text-xs font-bold px-5 py-2.5 rounded-full transition shadow-sm flex items-center justify-center space-x-1.5`;
                     btn.innerHTML = `
                         <i class="fa-solid ${isFollowing ? 'fa-check' : 'fa-plus'} text-[10px]"></i>
-                        <span class="font-bold">${Layout.escapeHtml(isFollowing ? tr('feed.following', {}, 'Đang theo dõi') : tr('feed.follow', {}, 'Theo dõi'))}</span>
+                        <span class="font-bold">${Layout.escapeHtml(isFollowing ? tr('feed.following', {}, 'Following') : tr('feed.follow', {}, 'Follow'))}</span>
                     `;
 
                     const followersEl = document.getElementById('profileFollowersCount');
@@ -549,9 +553,10 @@
                     if (followersEl) followersEl.textContent = String(currentFollowStats.followers_count ?? 0);
                     if (followingEl) followingEl.textContent = String(currentFollowStats.following_count ?? 0);
 
-                    Layout.showToast(res?.message || (isFollowing ? tr('profile.follow_success', {}, 'Đã theo dõi người dùng!') : tr('profile.unfollow_success', {}, 'Đã hủy theo dõi.')), 'success');
+                    const name = currentProfileUser.display_name || currentProfileUser.handle || '';
+                    Layout.showToast(res?.message || (isFollowing ? tr('profile.follow_success', { name }, `You are now following ${name}.`) : tr('profile.unfollow_success', { name }, `You unfollowed ${name}.`)), 'success');
                 } catch (err) {
-                    Layout.showToast(err?.message || tr('profile.follow_error', {}, 'Không thể cập nhật trạng thái theo dõi.'), 'error');
+                    Layout.showToast(err?.message || tr('profile.follow_error', {}, 'Unable to update follow status.'), 'error');
                 }
             });
         }
@@ -562,15 +567,16 @@
             const title = document.getElementById('followListModalTitle');
             const body = document.getElementById('followListModalBody');
 
+            const name = currentProfileUser.display_name || currentProfileUser.handle || '';
             const titleText = type === 'followers'
-                ? tr('profile.followers_title', {}, 'Người theo dõi')
-                : tr('profile.following_title', {}, 'Đang theo dõi');
+                ? tr('profile.followers_modal_title', { name }, `Followers of ${name}`)
+                : tr('profile.following_modal_title', { name }, `People ${name} follows`);
 
             title.innerHTML = type === 'followers'
                 ? `<i class="fa-solid fa-users text-substackOrange"></i><span>${Layout.escapeHtml(titleText)}</span>`
                 : `<i class="fa-solid fa-user-check text-substackOrange"></i><span>${Layout.escapeHtml(titleText)}</span>`;
 
-            body.innerHTML = `<div class="py-8 text-center text-gray-400">${Layout.escapeHtml(tr('common.loading', {}, 'Đang tải danh sách...'))}</div>`;
+            body.innerHTML = `<div class="py-8 text-center text-gray-400">${Layout.escapeHtml(tr('common.loading', {}, 'Loading data...'))}</div>`;
             modal.classList.remove('hidden');
             modal.classList.add('flex');
 
@@ -583,7 +589,7 @@
                 if (users.length === 0) {
                     body.innerHTML = `
                         <div class="py-8 text-center text-gray-400">
-                            ${Layout.escapeHtml(type === 'followers' ? tr('profile.no_followers', {}, 'Chưa có người theo dõi nào.') : tr('profile.no_following', {}, 'Chưa theo dõi ai.'))}
+                            ${Layout.escapeHtml(tr('profile.follow_list_empty_desc', {}, 'No one is in this list yet.'))}
                         </div>
                     `;
                     return;
@@ -596,7 +602,7 @@
                     return `
                         <div class="flex items-center justify-between gap-3 bg-darkBg border border-borderDark rounded-xl p-3">
                             <a href="profile.html?handle=${encodeURIComponent(u.handle)}" class="flex items-center space-x-3 min-w-0 flex-1">
-                                <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150?img=12')}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
+                                <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150?img=12')}" alt="${Layout.escapeHtml(tr('profile.avatar_alt', {}, 'Avatar'))}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
                                 <div class="min-w-0">
                                     <p class="font-bold text-white truncate">${Layout.escapeHtml(u.display_name)}</p>
                                     <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
@@ -604,14 +610,14 @@
                             </a>
                             ${isMe ? '' : `
                                 <button type="button" onclick="toggleFollowInList('${u.id}', this)" class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition flex-shrink-0 ${following ? 'bg-cardBg border border-borderDark text-white' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}">
-                                    ${Layout.escapeHtml(following ? tr('feed.following', {}, 'Đang theo dõi') : tr('feed.follow', {}, 'Theo dõi'))}
+                                    ${Layout.escapeHtml(following ? tr('feed.following', {}, 'Following') : tr('feed.follow', {}, 'Follow'))}
                                 </button>
                             `}
                         </div>
                     `;
                 }).join('');
             } catch (err) {
-                body.innerHTML = `<div class="py-8 text-center text-rose-400">${Layout.escapeHtml(err?.message || tr('common.error', {}, 'Lỗi tải danh sách.'))}</div>`;
+                body.innerHTML = `<div class="py-8 text-center text-rose-400">${Layout.escapeHtml(err?.message || tr('common.error', {}, 'An error occurred'))}</div>`;
             }
         }
 
@@ -621,7 +627,7 @@
                     const res = await window.FollowsApi.toggle(targetUserId);
                     const following = !!res?.following;
                     btn.className = `px-3 py-1.5 rounded-lg text-[11px] font-bold transition flex-shrink-0 ${following ? 'bg-cardBg border border-borderDark text-white' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}`;
-                    btn.textContent = following ? tr('feed.following', {}, 'Đang theo dõi') : tr('feed.follow', {}, 'Theo dõi');
+                    btn.textContent = following ? tr('feed.following', {}, 'Following') : tr('feed.follow', {}, 'Follow');
 
                     if (currentProfileUser?.id) {
                         await refreshFollowStats(currentProfileUser.id);
@@ -631,7 +637,7 @@
                         if (followingEl) followingEl.textContent = String(currentFollowStats.following_count ?? 0);
                     }
                 } catch (err) {
-                    Layout.showToast(err?.message || tr('profile.follow_error', {}, 'Không thể cập nhật theo dõi.'), 'error');
+                    Layout.showToast(err?.message || tr('profile.follow_error', {}, 'Unable to update follow status.'), 'error');
                 }
             });
         }
@@ -685,8 +691,8 @@
                     container.innerHTML = `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
                             <i class="fa-regular fa-newspaper text-3xl text-gray-500"></i>
-                            <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('profile.no_posts_title', {}, 'Chưa có bài viết nào được xuất bản'))}</h3>
-                            <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.no_posts_desc', {}, 'Tác giả chưa đăng tải bài viết công khai nào.'))}</p>
+                            <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('profile.posts_empty_title', {}, 'No published posts yet'))}</h3>
+                            <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.posts_empty_desc', {}, 'This author has not published any public posts.'))}</p>
                         </div>
                     `;
                     return;
@@ -706,8 +712,8 @@
                                 </p>
                             </a>
                             <div class="flex items-center justify-between text-xs text-gray-400 pt-2 border-t border-borderDark">
-                                <span class="text-[11px] text-gray-500"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(post.views_count || 0)} ${Layout.escapeHtml(tr('feed.views', {}, 'lượt xem'))}</span>
-                                <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="text-substackOrange hover:underline font-medium">${Layout.escapeHtml(tr('feed.read_more', {}, 'Đọc tiếp →'))}</a>
+                                <span class="text-[11px] text-gray-500"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(post.views_count || 0)} ${Layout.escapeHtml(tr('feed.views', {}, 'views'))}</span>
+                                <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="text-substackOrange hover:underline font-medium">${Layout.escapeHtml(tr('common.read_more', {}, 'Read more'))}</a>
                             </div>
                         </div>
                     `;
@@ -717,8 +723,8 @@
                     container.innerHTML = `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
                             <i class="fa-regular fa-note-sticky text-3xl text-gray-500"></i>
-                            <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('profile.no_notes_title', {}, 'Chưa có ghi chú nào'))}</h3>
-                            <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.no_notes_desc', {}, 'Tác giả chưa chia sẻ ghi chú nhanh nào.'))}</p>
+                            <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('profile.notes_empty_title', {}, 'No notes yet'))}</h3>
+                            <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('profile.notes_empty_desc', {}, 'This author has not shared any short notes.'))}</p>
                         </div>
                     `;
                     return;
@@ -730,13 +736,13 @@
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center space-x-2.5">
-                                    <img src="${Layout.escapeHtml(currentProfileUser.avatar_url || 'https://i.pravatar.cc/150')}" alt="Avatar" class="w-8 h-8 rounded-full object-cover">
+                                    <img src="${Layout.escapeHtml(currentProfileUser.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(tr('profile.avatar_alt', {}, 'Avatar'))}" class="w-8 h-8 rounded-full object-cover">
                                     <div>
                                         <p class="font-bold text-xs text-white">${Layout.escapeHtml(currentProfileUser.display_name)}</p>
                                         <span class="text-[10px] text-gray-500">${Layout.formatDate(note.created_at)}</span>
                                     </div>
                                 </div>
-                                <button type="button" onclick="openNoteReport(${note.id})" class="text-gray-500 hover:text-rose-400 text-xs" title="${Layout.escapeHtml(tr('profile.report_note_title', {}, 'Báo cáo ghi chú'))}">
+                                <button type="button" onclick="openNoteReport(${note.id})" class="text-gray-500 hover:text-rose-400 text-xs" title="${Layout.escapeHtml(tr('profile.report_note', {}, 'Report note'))}">
                                     <i class="fa-regular fa-flag"></i>
                                 </button>
                             </div>
@@ -745,16 +751,16 @@
 
                             ${note.image_url ? `
                                 <div class="rounded-xl overflow-hidden max-h-56 border border-borderDark">
-                                    <img src="${Layout.escapeHtml(note.image_url)}" alt="Ảnh ghi chú" class="w-full h-full object-cover">
+                                    <img src="${Layout.escapeHtml(note.image_url)}" alt="${Layout.escapeHtml(tr('profile.note_image_alt', {}, 'Note image'))}" class="w-full h-full object-cover">
                                 </div>
                             ` : ''}
 
                             <div class="pt-2 border-t border-borderDark flex items-center justify-between text-xs text-gray-400">
                                 <button type="button" onclick="reactToNote(${note.id})" class="flex items-center space-x-1 hover:text-rose-400 transition">
                                     <i class="fa-regular fa-heart"></i>
-                                    <span>${noteReactions.length} ${Layout.escapeHtml(tr('feed.like', {}, 'Thích'))}</span>
+                                    <span>${noteReactions.length} ${Layout.escapeHtml(tr('feed.like', {}, 'Like'))}</span>
                                 </button>
-                                <span class="text-[10px] text-gray-500">${Layout.escapeHtml(tr('profile.short_note', {}, 'Ghi chú ngắn'))}</span>
+                                <span class="text-[10px] text-gray-500">${Layout.escapeHtml(tr('profile.short_note', {}, 'Short note'))}</span>
                             </div>
                         </div>
                     `;
@@ -770,7 +776,7 @@
             const currentHandle = currentProfileUser.handle;
 
             if (!newName || !newHandle) {
-                Layout.showToast(tr('profile.required_name_handle', {}, 'Tên hiển thị và Handle không được để trống.'), 'warning');
+                Layout.showToast(tr('profile.required_name_handle', {}, 'Display name and handle are required.'), 'warning');
                 return;
             }
 
@@ -803,7 +809,7 @@
                     localStorage.setItem('userHandle', updatedUser.handle);
 
                     closeEditProfileModal();
-                    Layout.showToast(tr('profile.update_success_db', {}, 'Cập nhật hồ sơ thành công vào Database MySQL!'), 'success');
+                    Layout.showToast(tr('profile.saved', {}, 'Profile updated successfully.'), 'success');
 
                     setTimeout(() => {
                         window.location.href = `profile.html?handle=${encodeURIComponent(updatedUser.handle)}`;
@@ -814,7 +820,7 @@
                     return;
                 }
             } catch (err) {
-                console.warn('Backend API cập nhật hồ sơ không phản hồi, fallback sang MockData:', err);
+                console.warn('Profile update API fallback to MockData:', err);
             }
 
             currentProfileUser.display_name = newName;
@@ -832,7 +838,7 @@
 
             localStorage.setItem('userHandle', newHandle);
             closeEditProfileModal();
-            Layout.showToast(tr('profile.update_success_mock', {}, 'Cập nhật hồ sơ thành công (chế độ Mock)!'), 'success');
+            Layout.showToast(tr('profile.saved', {}, 'Profile updated successfully.'), 'success');
             loadProfile();
         }
 
@@ -847,7 +853,7 @@
                     comment_id: null,
                     type: 'like'
                 });
-                Layout.showToast(tr('profile.note_liked', {}, 'Đã thích ghi chú!'), 'success');
+                Layout.showToast(tr('profile.note_liked', {}, 'Note liked!'), 'success');
                 renderTabContent();
             });
         }
@@ -868,9 +874,13 @@
         }
 
         async function submitNoteReport() {
-            const reason =
-                document.querySelector('input[name="noteReportReason"]:checked')?.value ||
-                tr('profile.report_reason_default', {}, 'Nội dung không phù hợp');
+            const code = document.querySelector('input[name="noteReportReason"]:checked')?.value || 'other';
+            const reason = code === 'spam'
+                ? tr('profile.report_reason_spam', {}, 'Spam or advertising')
+                : code === 'harassment'
+                    ? tr('detail.report_reason_harass', {}, 'Hate speech, defamation or harassment')
+                    : tr('profile.report_default_reason', {}, 'Inappropriate content');
+
             if (!reportingNoteId || !window.InteractionsApi) return;
 
             try {
@@ -881,9 +891,9 @@
                     reason,
                 });
                 closeNoteReportModal();
-                Layout.showToast(tr('profile.report_sent', {}, 'Đã gửi báo cáo ghi chú đến Quản trị viên.'), 'success');
+                Layout.showToast(tr('profile.report_success', {}, 'Report submitted. Thank you for your feedback!'), 'success');
             } catch (err) {
-                Layout.showToast(err?.message || tr('profile.report_failed', {}, 'Không thể gửi báo cáo ghi chú.'), 'error');
+                Layout.showToast(err?.message || tr('report.error', {}, 'Unable to submit report.'), 'error');
             }
         }
 
@@ -909,4 +919,3 @@
     </script>
 </body>
 </html>
-

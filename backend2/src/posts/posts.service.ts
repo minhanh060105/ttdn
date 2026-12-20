@@ -47,6 +47,25 @@ export class PostsService {
     }
   }
 
+  private normalizeLang(lang?: string): string | null {
+    const code = String(lang || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 2);
+    return /^[a-z]{2}$/.test(code) ? code : null;
+  }
+
+  private async resolveLanguageIdByCode(code: string): Promise<number | null> {
+    const rows: Array<{ id?: number | string }> = await this.dataSource
+      .query('SELECT id FROM languages WHERE LOWER(code) = ? LIMIT 1', [code])
+      .catch(() => []);
+    const id = Number(rows?.[0]?.id);
+    if (Number.isFinite(id) && id > 0) return id;
+    if (code === 'en') return 2;
+    if (code === 'vi') return 1;
+    return null;
+  }
+
   private async resolveViewColumn(): Promise<'views_count' | 'view_count' | null> {
     if (this.viewColumnCache) return this.viewColumnCache;
 
@@ -153,9 +172,28 @@ export class PostsService {
     mode: 'for_you' | 'following' | 'latest' = 'for_you',
     q?: string,
     seenIds: string[] = [],
+    lang?: string,
+    strictLang = false,
   ) {
     const seenSet = new Set(seenIds.map(String));
     const followerId = actorUserId || 0;
+    const langCode = strictLang ? this.normalizeLang(lang) : null;
+    const langId = langCode ? await this.resolveLanguageIdByCode(langCode) : null;
+
+    const whereParts = ["p.status = 'published'"];
+    const params: Array<string | number> = [followerId];
+
+    if (langCode) {
+      if (langId != null) {
+        whereParts.push(
+          "(LOWER(COALESCE(p.original_language, '')) = ? OR p.language_id = ?)",
+        );
+        params.push(langCode, langId);
+      } else {
+        whereParts.push("LOWER(COALESCE(p.original_language, '')) = ?");
+        params.push(langCode);
+      }
+    }
 
     const rows: Array<any> = await this.dataSource
       .query(
@@ -176,12 +214,12 @@ export class PostsService {
          ) c ON c.post_id = p.id
          LEFT JOIN follows f
            ON f.following_id = p.author_id AND f.follower_id = ?
-         WHERE p.status = 'published'`,
-        [followerId],
+         WHERE ${whereParts.join(' AND ')}`,
+        params,
       )
       .catch(() => []);
 
-    if (!rows.length) {
+    if (!rows.length && !langCode) {
       return this.findPublished(q);
     }
 
@@ -230,6 +268,8 @@ export class PostsService {
     return {
       success: true,
       mode,
+      lang: langCode,
+      strict_lang: Boolean(langCode),
       personalized: Boolean(actorUserId),
       data: enriched,
     };
@@ -264,12 +304,25 @@ export class PostsService {
     return languageId === 2 ? 'en' : 'vi';
   }
 
-  async findPublished(q?: string) {
+  async findPublished(q?: string, lang?: string, strictLang = false) {
     const qb = this.postRepo
       .createQueryBuilder('p')
       .where('p.status = :status', { status: 'published' })
       .orderBy('p.published_at', 'DESC')
       .addOrderBy('p.id', 'DESC');
+
+    const langCode = strictLang ? this.normalizeLang(lang) : null;
+    if (langCode) {
+      const langId = await this.resolveLanguageIdByCode(langCode);
+      if (langId != null) {
+        qb.andWhere(
+          "(LOWER(COALESCE(p.original_language, '')) = :langCode OR p.language_id = :langId)",
+          { langCode, langId },
+        );
+      } else {
+        qb.andWhere("LOWER(COALESCE(p.original_language, '')) = :langCode", { langCode });
+      }
+    }
 
     if (q && q.trim()) {
       const kw = `%${q.trim().toLowerCase()}%`;

@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="admin.langs_page_title">Quản lý ngôn ngữ | Admin Substack</title>
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,16 +27,12 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
     <div class="flex flex-1 w-full">
-        <!-- Sidebar Admin -->
         <aside id="adminSidebar"></aside>
 
-        <!-- Main content -->
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-5xl w-full space-y-6">
-            
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-borderDark pb-4">
                 <div>
                     <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
@@ -47,13 +42,12 @@
                     <p class="text-xs text-gray-400 mt-1" data-i18n="admin.langs_heading_desc">Cấu hình các ngôn ngữ hỗ trợ xuất bản và chuyển đổi giao diện trong hệ thống.</p>
                 </div>
 
-                <button onclick="openAddLangModal()" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-2">
+                <button type="button" onclick="openAddLangModal()" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-2">
                     <i class="fa-solid fa-plus"></i>
                     <span data-i18n="admin.langs_add_title">Thêm ngôn ngữ mới</span>
                 </button>
             </div>
 
-            <!-- Bảng Ngôn Ngữ -->
             <div class="bg-sidebarBg border border-borderDark rounded-2xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
@@ -66,20 +60,15 @@
                                 <th class="p-3.5 text-right" data-i18n="common.actions">Thao tác</th>
                             </tr>
                         </thead>
-                        <tbody id="languagesTableBody" class="divide-y divide-borderDark">
-                            <!-- Render qua JS -->
-                        </tbody>
+                        <tbody id="languagesTableBody" class="divide-y divide-borderDark"></tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Phân trang ngôn ngữ -->
             <div id="languagesPaginationBar" class="pt-2"></div>
-
         </main>
     </div>
 
-    <!-- MODAL THÊM NGÔN NGỮ MỚI -->
     <div id="addLangModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md p-6 relative shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
@@ -109,7 +98,6 @@
         </div>
     </div>
 
-    <!-- Script & Mock Data -->
     <script src="../../assets/js/mock-data.js"></script>
     <script src="../../assets/js/i18n.js"></script>
     <script src="../../assets/js/validators.js"></script>
@@ -119,33 +107,49 @@
     <script>
         let addLangValidator = null;
 
+        function tr(key, params, fallback) {
+            return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function attachLangValidator() {
+            const form = document.getElementById('addLangForm');
+            if (!form || !window.Validators) return;
+            window.Validators.clearAllErrors?.(form);
+            addLangValidator = Validators.attach('#addLangForm', {
+                langCode: {
+                    required: { message: tr('admin.langs_code_invalid') },
+                    pattern: { regex: /^[a-z]{2}$/, message: tr('admin.langs_code_invalid') },
+                    custom: (value) => {
+                        const exists = MockData.languages.find(l => l.code === value.toLowerCase());
+                        return exists ? tr('admin.langs_exists') : null;
+                    }
+                },
+                langName: {
+                    required: { message: tr('admin.langs_name_required') },
+                    maxLength: 60
+                }
+            }, {
+                onSubmit: (values) => submitNewLanguage(values)
+            });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             I18n.ready(() => {
                 Layout.renderHeader('appHeader');
                 Layout.renderAdminSidebar('languages', 'adminSidebar');
-
-                addLangValidator = Validators.attach('#addLangForm', {
-                    langCode: {
-                        required: { message: I18n.t('admin.langs_code_invalid') },
-                        pattern: { regex: /^[a-z]{2}$/, message: I18n.t('admin.langs_code_invalid') },
-                        custom: (value) => {
-                            const exists = MockData.languages.find(l => l.code === value.toLowerCase());
-                            return exists ? I18n.t('admin.langs_exists') : null;
-                        }
-                    },
-                    langName: {
-                        required: { message: I18n.t('admin.langs_name_required') },
-                        maxLength: 60
-                    }
-                }, {
-                    onSubmit: (values) => submitNewLanguage(values)
-                });
-
+                attachLangValidator();
                 renderLanguagesTable();
 
-                window.addEventListener('demoStateChanged', () => {
+                const refreshOnLangChange = () => {
+                    Layout.renderHeader('appHeader');
+                    Layout.renderAdminSidebar('languages', 'adminSidebar');
+                    attachLangValidator();
                     renderLanguagesTable(false);
-                });
+                };
+
+                window.addEventListener('demoStateChanged', () => renderLanguagesTable(false));
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
             });
         });
 
@@ -165,7 +169,6 @@
 
             if (resetPage) resetPageInUrl();
 
-            // 1. Loading
             if (state === 'loading') {
                 paginationBar.innerHTML = '';
                 tbody.innerHTML = Array(3).fill(0).map(() => `
@@ -174,21 +177,18 @@
                 return;
             }
 
-            // 2. Error
             if (state === 'error') {
                 paginationBar.innerHTML = '';
-                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-400">${Layout.escapeHtml(I18n.t('admin.langs_load_error'))}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-400">${Layout.escapeHtml(tr('admin.langs_load_error'))}</td></tr>`;
                 return;
             }
 
             let languages = [...MockData.languages];
-
-            // 3. Demo Empty
             if (state === 'empty') languages = [];
 
             if (languages.length === 0) {
                 paginationBar.innerHTML = '';
-                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-gray-500">${Layout.escapeHtml(I18n.t('admin.langs_empty'))}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-gray-500">${Layout.escapeHtml(tr('admin.langs_empty'))}</td></tr>`;
                 return;
             }
 
@@ -201,7 +201,6 @@
                 onPageChange: (pagedLanguages) => {
                     tbody.innerHTML = pagedLanguages.map(lang => {
                         const isDefault = !!lang.is_default;
-
                         return `
                             <tr class="hover:bg-cardBg/40 transition">
                                 <td class="p-3.5 font-mono text-sm font-bold text-white uppercase">${Layout.escapeHtml(lang.code)}</td>
@@ -210,11 +209,11 @@
                                     ${isDefault ? `
                                         <span class="px-2.5 py-1 bg-substackOrange/20 border border-substackOrange/40 text-substackOrange text-[10px] font-bold rounded-lg flex items-center space-x-1 w-max">
                                             <i class="fa-solid fa-star"></i>
-                                            <span>${Layout.escapeHtml(I18n.t('admin.langs_default_badge'))}</span>
+                                            <span>${Layout.escapeHtml(tr('admin.langs_default_badge'))}</span>
                                         </span>
                                     ` : `
-                                        <button onclick="setDefaultLanguage(${lang.id})" class="text-xs text-gray-400 hover:text-white underline">
-                                            ${Layout.escapeHtml(I18n.t('admin.langs_set_default'))}
+                                        <button type="button" onclick="setDefaultLanguage(${lang.id})" class="text-xs text-gray-400 hover:text-white underline">
+                                            ${Layout.escapeHtml(tr('admin.langs_set_default'))}
                                         </button>
                                     `}
                                 </td>
@@ -223,7 +222,7 @@
                                         <input type="checkbox" ${lang.is_active ? 'checked' : ''} ${isDefault ? 'disabled' : ''} onchange="toggleLangActive(${lang.id}, this.checked)" class="sr-only peer">
                                         <div class="w-9 h-5 bg-borderDark peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 ${isDefault ? 'opacity-60 cursor-not-allowed' : ''}"></div>
                                         <span class="ml-2 text-xs font-medium ${lang.is_active ? 'text-emerald-400' : 'text-gray-500'}">
-                                            ${Layout.escapeHtml(lang.is_active ? I18n.t('admin.langs_enable') : I18n.t('admin.langs_disable'))}
+                                            ${Layout.escapeHtml(lang.is_active ? tr('admin.langs_enable') : tr('admin.langs_disable'))}
                                         </span>
                                     </label>
                                 </td>
@@ -243,27 +242,25 @@
             MockData.languages.forEach(l => {
                 if (l.id === langId) {
                     l.is_default = true;
-                    l.is_active = true; // Ngôn ngữ mặc định bắt buộc phải bật
+                    l.is_active = true;
                 } else {
                     l.is_default = false;
                 }
             });
-            Layout.showToast(I18n.t('admin.langs_default_set'), 'success');
+            Layout.showToast(tr('admin.langs_default_set'), 'success');
             renderLanguagesTable(false);
         }
 
         function toggleLangActive(langId, active) {
             const lang = MockData.languages.find(l => l.id === langId);
             if (!lang) return;
-
             if (lang.is_default && !active) {
-                Layout.showToast(I18n.t('admin.langs_cannot_disable_default'), 'warning');
+                Layout.showToast(tr('admin.langs_cannot_disable_default'), 'warning');
                 renderLanguagesTable(false);
                 return;
             }
-
             lang.is_active = active;
-            Layout.showToast(I18n.t(active ? 'admin.langs_toggled_on' : 'admin.langs_toggled_off'), 'info');
+            Layout.showToast(tr(active ? 'admin.langs_toggled_on' : 'admin.langs_toggled_off'), 'info');
             renderLanguagesTable(false);
         }
 
@@ -281,18 +278,9 @@
         function submitNewLanguage(values) {
             const code = (values.langCode || '').trim().toLowerCase();
             const name = (values.langName || '').trim();
-
-            const newLang = {
-                id: Date.now(),
-                code: code,
-                name: name,
-                is_active: true,
-                is_default: false
-            };
-            MockData.languages.push(newLang);
-
+            MockData.languages.push({ id: Date.now(), code, name, is_active: true, is_default: false });
             closeAddLangModal();
-            Layout.showToast(I18n.t('admin.langs_added_name', { name }), 'success');
+            Layout.showToast(tr('admin.langs_added_name', { name }), 'success');
             renderLanguagesTable(false);
         }
     </script>

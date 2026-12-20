@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="admin.reports_page_title">Xử lý báo cáo | Admin Substack</title>
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,16 +27,12 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
     <div class="flex flex-1 w-full">
-        <!-- Sidebar Admin -->
         <aside id="adminSidebar"></aside>
 
-        <!-- Main content -->
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-6xl w-full space-y-6">
-
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-borderDark pb-4">
                 <div>
                     <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
@@ -48,7 +43,6 @@
                 </div>
             </div>
 
-            <!-- Bộ lọc: Trạng thái & Loại đối tượng -->
             <form id="reportFilterForm" novalidate class="flex flex-wrap items-center justify-between gap-3 bg-sidebarBg p-4 rounded-2xl border border-borderDark text-xs">
                 <div class="flex items-center space-x-2">
                     <span class="text-gray-400 font-semibold" data-i18n="admin.filter_status">Trạng thái:</span>
@@ -71,7 +65,6 @@
                 </div>
             </form>
 
-            <!-- Bảng Báo Cáo -->
             <div class="bg-sidebarBg border border-borderDark rounded-2xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
@@ -90,14 +83,11 @@
                 </div>
             </div>
 
-            <!-- Phân trang báo cáo -->
             <div id="reportsPaginationBar" class="pt-2"></div>
-
         </main>
     </div>
 
-    <!-- MODAL XỬ LÝ BÁO CÁO -->
-    <div id="handleReportModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="handleReportModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-lg p-6 relative shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
                 <h3 class="font-bold text-white text-base flex items-center space-x-2">
@@ -145,7 +135,6 @@
         </div>
     </div>
 
-    <!-- Script & Mock Data -->
     <script src="../../assets/js/mock-data.js"></script>
     <script src="../../assets/js/i18n.js"></script>
     <script src="../../assets/js/validators.js"></script>
@@ -156,6 +145,10 @@
         const REPORTS_API = 'http://localhost:3000/reports';
         let currentHandlingReportId = null;
         let allReports = [];
+
+        function tr(key, params, fallback) {
+            return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
 
         function getAdminHeaders() {
             const headers = { 'Content-Type': 'application/json' };
@@ -169,18 +162,10 @@
 
         function normalizeReport(r) {
             const targetId = r.target_id ?? r.post_id ?? r.comment_id ?? r.note_id ?? null;
-            const mockPost = r.target_type === 'post'
-                ? MockData?.posts?.find(p => p.id === targetId)
-                : null;
-            const mockComment = r.target_type === 'comment'
-                ? MockData?.comments?.find(c => c.id === targetId)
-                : null;
-            const mockCommentPost = mockComment
-                ? MockData?.posts?.find(p => p.id === mockComment.post_id)
-                : null;
-            const mockCommentAuthor = mockComment
-                ? MockData?.users?.find(u => u.id === mockComment.user_id)
-                : null;
+            const mockPost = r.target_type === 'post' ? MockData?.posts?.find(p => String(p.id) === String(targetId)) : null;
+            const mockComment = r.target_type === 'comment' ? MockData?.comments?.find(c => String(c.id) === String(targetId)) : null;
+            const mockCommentPost = mockComment ? MockData?.posts?.find(p => String(p.id) === String(mockComment.post_id)) : null;
+            const mockCommentAuthor = mockComment ? MockData?.users?.find(u => String(u.id) === String(mockComment.user_id)) : null;
 
             return {
                 ...r,
@@ -205,7 +190,6 @@
                 if (targetId) return `../post-detail.html?id=${encodeURIComponent(targetId)}`;
                 return null;
             }
-
             if (report.target_type === 'comment') {
                 const commentId = report.comment_id ?? targetId;
                 const hash = commentId ? `#comment-${encodeURIComponent(commentId)}` : '';
@@ -214,18 +198,12 @@
                 if (postId) return `../post-detail.html?id=${encodeURIComponent(postId)}${hash}`;
                 return null;
             }
-
             return null;
         }
 
         async function fetchReportsFromApi(statusFilter) {
-            const query = statusFilter && statusFilter !== 'all'
-                ? `?status=${encodeURIComponent(statusFilter)}`
-                : '';
-            const res = await fetch(`${REPORTS_API}/admin${query}`, {
-                cache: 'no-store',
-                headers: getAdminHeaders()
-            });
+            const query = statusFilter && statusFilter !== 'all' ? `?status=${encodeURIComponent(statusFilter)}` : '';
+            const res = await fetch(`${REPORTS_API}/admin${query}`, { cache: 'no-store', headers: getAdminHeaders() });
             const json = await res.json().catch(() => ({}));
             if (!res.ok || json?.success === false || !Array.isArray(json?.data)) {
                 throw new Error(json?.message || `HTTP ${res.status}`);
@@ -233,32 +211,39 @@
             return json.data.map(normalizeReport);
         }
 
+        function attachReportValidators() {
+            Validators.attach('#reportFilterForm', { reportStatus: {}, reportType: {} }, { onSubmit: () => renderReportsTable() });
+            Validators.attach('#handleReportForm', {
+                handleNote: { required: { message: tr('admin.handle_note_error') }, maxLength: 500 }
+            }, { onSubmit: (values) => submitHandleReport(values) });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             I18n.ready(() => {
                 Layout.renderHeader('appHeader');
                 Layout.renderAdminSidebar('reports', 'adminSidebar');
+                attachReportValidators();
 
-                Validators.attach('#reportFilterForm', {
-                    reportStatus: {},
-                    reportType: {}
-                }, {
-                    onSubmit: () => renderReportsTable()
-                });
-
-                Validators.attach('#handleReportForm', {
-                    handleNote: {
-                        required: { message: I18n.t('admin.handle_note_error') },
-                        maxLength: 500
-                    }
-                }, {
-                    onSubmit: (values) => submitHandleReport(values)
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') closeHandleModal();
                 });
 
                 renderReportsTable();
 
-                window.addEventListener('demoStateChanged', () => {
+                const refreshOnLangChange = () => {
+                    Layout.renderHeader('appHeader');
+                    Layout.renderAdminSidebar('reports', 'adminSidebar');
+                    attachReportValidators();
+                    const activeId = currentHandlingReportId;
                     renderReportsTable(false);
-                });
+                    if (activeId && !document.getElementById('handleReportModal').classList.contains('hidden')) {
+                        openHandleModal(activeId);
+                    }
+                };
+
+                window.addEventListener('demoStateChanged', () => renderReportsTable(false));
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
             });
         });
 
@@ -282,26 +267,13 @@
 
             if (state === 'loading') {
                 paginationBar.innerHTML = '';
-                tbody.innerHTML = Array(3).fill(0).map(() => `
-                    <tr>
-                        <td colspan="6" class="p-4 text-center">
-                            <div class="h-6 bg-borderDark/40 rounded animate-pulse w-full"></div>
-                        </td>
-                    </tr>
-                `).join('');
+                tbody.innerHTML = Array(3).fill(0).map(() => `<tr><td colspan="6" class="p-4 text-center"><div class="h-6 bg-borderDark/40 rounded animate-pulse w-full"></div></td></tr>`).join('');
                 return;
             }
 
             if (state === 'error') {
                 paginationBar.innerHTML = '';
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="6" class="p-8 text-center text-rose-400">
-                            <i class="fa-solid fa-triangle-exclamation text-2xl mb-2 block"></i>
-                            ${Layout.escapeHtml(I18n.t('admin.reports_load_error'))}
-                        </td>
-                    </tr>
-                `;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-rose-400"><i class="fa-solid fa-triangle-exclamation text-2xl mb-2 block"></i>${Layout.escapeHtml(tr('admin.reports_load_error'))}</td></tr>`;
                 return;
             }
 
@@ -313,48 +285,37 @@
                     reports = await fetchReportsFromApi(statusFilter);
                 } catch (_) {
                     reports = (MockData?.reports || []).map(normalizeReport);
-                    if (statusFilter !== 'all') {
-                        reports = reports.filter(r => r.status === statusFilter);
-                    }
+                    if (statusFilter !== 'all') reports = reports.filter(r => r.status === statusFilter);
                 }
             }
 
-            if (typeFilter !== 'all') {
-                reports = reports.filter(r => r.target_type === typeFilter);
-            }
-
+            if (typeFilter !== 'all') reports = reports.filter(r => r.target_type === typeFilter);
             allReports = reports;
 
             if (reports.length === 0) {
                 paginationBar.innerHTML = '';
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="6" class="p-8 text-center text-gray-500">
-                            ${Layout.escapeHtml(I18n.t('admin.no_reports'))}
-                        </td>
-                    </tr>
-                `;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-gray-500">${Layout.escapeHtml(tr('admin.no_reports'))}</td></tr>`;
                 return;
             }
 
             const statusBadges = {
-                pending: `<span class="px-2 py-0.5 bg-amber-950/60 border border-amber-500/40 text-amber-400 font-bold rounded">${Layout.escapeHtml(I18n.t('admin.report_pending'))}</span>`,
-                reviewed: `<span class="px-2 py-0.5 bg-sky-950/60 border border-sky-500/40 text-sky-300 font-bold rounded">Đã xem xét</span>`,
-                resolved: `<span class="px-2 py-0.5 bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 font-bold rounded">${Layout.escapeHtml(I18n.t('admin.report_resolved_status'))}</span>`,
-                dismissed: `<span class="px-2 py-0.5 bg-gray-800 border border-borderDark text-gray-400 font-bold rounded">${Layout.escapeHtml(I18n.t('admin.report_dismissed'))}</span>`
+                pending: `<span class="px-2 py-0.5 bg-amber-950/60 border border-amber-500/40 text-amber-400 font-bold rounded">${Layout.escapeHtml(tr('admin.report_pending'))}</span>`,
+                reviewed: `<span class="px-2 py-0.5 bg-sky-950/60 border border-sky-500/40 text-sky-300 font-bold rounded">${Layout.escapeHtml(tr('admin.report_reviewed_status'))}</span>`,
+                resolved: `<span class="px-2 py-0.5 bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 font-bold rounded">${Layout.escapeHtml(tr('admin.report_resolved_status'))}</span>`,
+                dismissed: `<span class="px-2 py-0.5 bg-gray-800 border border-borderDark text-gray-400 font-bold rounded">${Layout.escapeHtml(tr('admin.report_dismissed'))}</span>`
             };
 
             const actionBadges = {
-                delete_target: `<span class="text-rose-400 font-semibold"><i class="fa-solid fa-trash-can mr-1"></i>${Layout.escapeHtml(I18n.t('admin.report_action_delete'))}</span>`,
-                delete_content: `<span class="text-rose-400 font-semibold"><i class="fa-solid fa-trash-can mr-1"></i>${Layout.escapeHtml(I18n.t('admin.report_action_delete'))}</span>`,
-                warn: `<span class="text-amber-400 font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${Layout.escapeHtml(I18n.t('admin.report_action_warn'))}</span>`,
-                ban_user: `<span class="text-red-500 font-bold"><i class="fa-solid fa-ban mr-1"></i>${Layout.escapeHtml(I18n.t('admin.report_action_ban'))}</span>`
+                delete_target: `<span class="text-rose-400 font-semibold"><i class="fa-solid fa-trash-can mr-1"></i>${Layout.escapeHtml(tr('admin.report_action_delete'))}</span>`,
+                delete_content: `<span class="text-rose-400 font-semibold"><i class="fa-solid fa-trash-can mr-1"></i>${Layout.escapeHtml(tr('admin.report_action_delete'))}</span>`,
+                warn: `<span class="text-amber-400 font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${Layout.escapeHtml(tr('admin.report_action_warn'))}</span>`,
+                ban_user: `<span class="text-red-500 font-bold"><i class="fa-solid fa-ban mr-1"></i>${Layout.escapeHtml(tr('admin.report_action_ban'))}</span>`
             };
 
             const typeLabels = {
-                post: I18n.t('admin.report_type_post'),
-                note: I18n.t('admin.report_type_note'),
-                comment: I18n.t('admin.report_type_comment')
+                post: tr('admin.report_type_post'),
+                note: tr('admin.report_type_note'),
+                comment: tr('admin.report_type_comment')
             };
 
             Pagination.render({
@@ -365,81 +326,60 @@
                 syncUrl: true,
                 onPageChange: (pagedReports) => {
                     tbody.innerHTML = pagedReports.map(report => {
-                        const mockReporter = MockData?.users?.find(u => u.id === report.reporter_id);
-                        const reporterName = report.reporter_name || mockReporter?.display_name || I18n.t('admin.anonymous');
-                        const handler = report.handled_by
-                            ? (MockData?.users?.find(u => u.id === report.handled_by) || { display_name: I18n.t('admin.badge_admin') })
-                            : null;
-
+                        const mockReporter = MockData?.users?.find(u => String(u.id) === String(report.reporter_id));
+                        const reporterName = report.reporter_name || mockReporter?.display_name || tr('admin.anonymous');
+                        const handler = report.handled_by ? (MockData?.users?.find(u => String(u.id) === String(report.handled_by)) || { display_name: tr('admin.badge_admin') }) : null;
                         const targetId = report.target_id;
                         const targetUrl = getReportTargetUrl(report);
                         let targetPreview = '';
 
                         if (report.target_type === 'comment') {
                             const content = report.target_content || `Comment #${targetId ?? '?'}`;
-                            const postTitle = report.target_post_title || 'Xem bài viết';
+                            const postTitle = report.target_post_title || tr('admin.view_post');
                             targetPreview = `
                                 <div class="space-y-1">
                                     <p class="text-gray-200 italic line-clamp-2">"${Layout.escapeHtml(content)}"</p>
                                     <div class="text-[11px] text-gray-400">
-                                        ${report.target_author_name ? `<span>Bởi ${Layout.escapeHtml(report.target_author_name)} • </span>` : ''}
+                                        ${report.target_author_name ? `<span>${Layout.escapeHtml(tr('admin.by_author', { name: report.target_author_name }))} • </span>` : ''}
                                         ${targetUrl
-                                            ? `<a href="${Layout.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="text-substackOrange hover:underline inline-flex items-center gap-1">
-                                                 <span>${Layout.escapeHtml(postTitle)}</span>
-                                                 <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
-                                               </a>`
+                                            ? `<a href="${Layout.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="text-substackOrange hover:underline inline-flex items-center gap-1"><span>${Layout.escapeHtml(postTitle)}</span><i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i></a>`
                                             : `<span>${Layout.escapeHtml(postTitle)}</span>`}
                                     </div>
                                 </div>
                             `;
                         } else if (report.target_type === 'note') {
-                            const note = MockData?.notes?.find(n => n.id === (report.note_id ?? targetId));
-                            targetPreview = note
-                                ? `<span class="text-gray-300 italic line-clamp-1">"${Layout.escapeHtml(note.content)}"</span>`
-                                : `Note #${Layout.escapeHtml(targetId ?? '?')}`;
+                            const note = MockData?.notes?.find(n => String(n.id) === String(report.note_id ?? targetId));
+                            targetPreview = note ? `<span class="text-gray-300 italic line-clamp-1">"${Layout.escapeHtml(note.content)}"</span>` : `Note #${Layout.escapeHtml(targetId ?? '?')}`;
                         } else {
                             const labelText = report.target_content || `Post #${targetId ?? '?'}`;
                             targetPreview = targetUrl
-                                ? `<a href="${Layout.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="text-white font-bold hover:text-substackOrange hover:underline inline-flex items-center gap-1.5 line-clamp-1">
-                                     <span>${Layout.escapeHtml(labelText)}</span>
-                                     <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-gray-400"></i>
-                                   </a>`
+                                ? `<a href="${Layout.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="text-white font-bold hover:text-substackOrange hover:underline inline-flex items-center gap-1.5 line-clamp-1"><span>${Layout.escapeHtml(labelText)}</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-gray-400"></i></a>`
                                 : `<span class="text-gray-300">${Layout.escapeHtml(labelText)}</span>`;
                         }
 
                         return `
                             <tr class="hover:bg-cardBg/40 transition">
-                                <td class="p-3.5 font-mono text-gray-500">#${report.id}</td>
+                                <td class="p-3.5 font-mono text-gray-500">#${Layout.escapeHtml(String(report.id))}</td>
                                 <td class="p-3.5 max-w-xs">
-                                    <span class="px-2 py-0.5 rounded bg-darkBg border border-borderDark text-[10px] uppercase font-bold text-substackOrange inline-block mb-1">
-                                        ${Layout.escapeHtml(typeLabels[report.target_type] || report.target_type)}
-                                    </span>
+                                    <span class="px-2 py-0.5 rounded bg-darkBg border border-borderDark text-[10px] uppercase font-bold text-substackOrange inline-block mb-1">${Layout.escapeHtml(typeLabels[report.target_type] || report.target_type)}</span>
                                     <div>${targetPreview}</div>
                                 </td>
                                 <td class="p-3.5 max-w-xs">
                                     <div class="font-bold text-white">${Layout.escapeHtml(reporterName)}</div>
-                                    <div class="text-gray-400 line-clamp-2 mt-0.5">${Layout.escapeHtml(I18n.t('admin.reason_quoted', { reason: report.reason }))}</div>
+                                    <div class="text-gray-400 line-clamp-2 mt-0.5">${Layout.escapeHtml(tr('admin.reason_quoted', { reason: report.reason || '' }))}</div>
                                 </td>
-                                <td class="p-3.5 whitespace-nowrap">
-                                    ${statusBadges[report.status] || ''}
-                                </td>
+                                <td class="p-3.5 whitespace-nowrap">${statusBadges[report.status] || ''}</td>
                                 <td class="p-3.5 max-w-xs text-[11px]">
                                     ${report.status !== 'pending' ? `
-                                        <div>${actionBadges[report.action] || `<span class="text-gray-400">${Layout.escapeHtml(I18n.t('admin.no_violation'))}</span>`}</div>
-                                        <div class="text-gray-400 italic line-clamp-1 mt-0.5">${Layout.escapeHtml(I18n.t('admin.handled_note_line', { note: report.handle_note || 'N/A' }))}</div>
-                                        <div class="text-gray-500 text-[10px] mt-0.5">${Layout.escapeHtml(I18n.t('admin.handled_by_line', { name: handler ? handler.display_name : I18n.t('admin.badge_admin'), date: Layout.formatDate(report.handled_at) }))}</div>
-                                    ` : `<span class="text-gray-500 italic">${Layout.escapeHtml(I18n.t('admin.unresolved'))}</span>`}
+                                        <div>${actionBadges[report.action] || `<span class="text-gray-400">${Layout.escapeHtml(tr('admin.no_violation'))}</span>`}</div>
+                                        <div class="text-gray-400 italic line-clamp-1 mt-0.5">${Layout.escapeHtml(tr('admin.handled_note_line', { note: report.handle_note || 'N/A' }))}</div>
+                                        <div class="text-gray-500 text-[10px] mt-0.5">${Layout.escapeHtml(tr('admin.handled_by_line', { name: handler ? handler.display_name : tr('admin.badge_admin'), date: Layout.formatDate(report.handled_at) }))}</div>
+                                    ` : `<span class="text-gray-500 italic">${Layout.escapeHtml(tr('admin.unresolved'))}</span>`}
                                 </td>
                                 <td class="p-3.5 text-right whitespace-nowrap">
-                                    ${report.status === 'pending' ? `
-                                        <button onclick="openHandleModal(${report.id})" class="bg-substackOrange hover:bg-substackOrangeHover text-white px-3 py-1.5 rounded-xl font-semibold shadow transition text-xs">
-                                            ${Layout.escapeHtml(I18n.t('admin.handle_now'))}
-                                        </button>
-                                    ` : `
-                                        <button onclick="openHandleModal(${report.id})" class="bg-cardBg hover:bg-borderDark text-gray-300 border border-borderDark px-3 py-1.5 rounded-xl transition text-xs">
-                                            ${Layout.escapeHtml(I18n.t('admin.review_again'))}
-                                        </button>
-                                    `}
+                                    ${report.status === 'pending'
+                                        ? `<button type="button" onclick="openHandleModal('${Layout.escapeHtml(String(report.id))}')" class="bg-substackOrange hover:bg-substackOrangeHover text-white px-3 py-1.5 rounded-xl font-semibold shadow transition text-xs">${Layout.escapeHtml(tr('admin.handle_now'))}</button>`
+                                        : `<button type="button" onclick="openHandleModal('${Layout.escapeHtml(String(report.id))}')" class="bg-cardBg hover:bg-borderDark text-gray-300 border border-borderDark px-3 py-1.5 rounded-xl transition text-xs">${Layout.escapeHtml(tr('admin.review_again'))}</button>`}
                                 </td>
                             </tr>
                         `;
@@ -450,12 +390,16 @@
 
         function openHandleModal(reportId) {
             currentHandlingReportId = reportId;
-            const report = allReports.find(r => r.id === reportId) || MockData?.reports?.find(r => r.id === reportId);
-            if (!report) return;
+            const targetKey = String(reportId);
+            const report = allReports.find(r => String(r.id) === targetKey) || MockData?.reports?.find(r => String(r.id) === targetKey);
+            if (!report) {
+                Layout.showToast(tr('admin.report_not_found'), 'error');
+                return;
+            }
 
             const form = document.getElementById('handleReportForm');
             form.reset();
-            Validators.clearAllErrors(form);
+            window.Validators?.clearAllErrors?.(form);
             document.getElementById('modalHandleNote').value = report.handle_note || '';
 
             const mappedAction = report.action === 'delete_target' ? 'delete_content' : report.action;
@@ -463,41 +407,36 @@
             const actionRadio = form.querySelector(`input[name="reportAction"][value="${actionToCheck}"]`);
             if (actionRadio) actionRadio.checked = true;
 
-            const reporterName = report.reporter_name
-                || MockData?.users?.find(u => u.id === report.reporter_id)?.display_name
-                || I18n.t('admin.anonymous');
-            const typeLabels = {
-                post: I18n.t('admin.report_type_post'),
-                note: I18n.t('admin.report_type_note'),
-                comment: I18n.t('admin.report_type_comment')
-            };
-
+            const reporterName = report.reporter_name || MockData?.users?.find(u => String(u.id) === String(report.reporter_id))?.display_name || tr('admin.anonymous');
+            const typeLabels = { post: tr('admin.report_type_post'), note: tr('admin.report_type_note'), comment: tr('admin.report_type_comment') };
             const targetUrl = getReportTargetUrl(report);
+
             const targetLinkHtml = targetUrl
-                ? `<a href="${Layout.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="text-substackOrange hover:underline inline-flex items-center gap-1 font-medium">
-                     <span>${report.target_type === 'comment' ? 'Mở bài viết chứa bình luận' : 'Mở bài viết trong tab mới'}</span>
-                     <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                   </a>`
-                : `<span class="text-gray-500">Không có liên kết trực tiếp</span>`;
+                ? `<a href="${Layout.escapeHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" class="text-substackOrange hover:underline inline-flex items-center gap-1 font-medium"><span>${Layout.escapeHtml(report.target_type === 'comment' ? tr('admin.open_comment_post') : tr('admin.open_post_new_tab'))}</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>`
+                : `<span class="text-gray-500">${Layout.escapeHtml(tr('admin.no_direct_link'))}</span>`;
 
             const targetContentHtml = report.target_type === 'comment'
-                ? `<div class="p-2.5 mt-1 rounded-lg bg-sidebarBg border border-borderDark text-gray-200 whitespace-pre-wrap break-words">${Layout.escapeHtml(report.target_content || '(Không tìm thấy nội dung bình luận)')}</div>
-                   ${report.target_author_name ? `<div class="text-[11px] text-gray-400 mt-1">Tác giả bình luận: <strong class="text-gray-200">${Layout.escapeHtml(report.target_author_name)}</strong></div>` : ''}`
+                ? `<div class="p-2.5 mt-1 rounded-lg bg-sidebarBg border border-borderDark text-gray-200 whitespace-pre-wrap break-words">${Layout.escapeHtml(report.target_content || tr('admin.comment_not_found'))}</div>
+                   ${report.target_author_name ? `<div class="text-[11px] text-gray-400 mt-1">${Layout.escapeHtml(tr('admin.comment_author_label'))}: <strong class="text-gray-200">${Layout.escapeHtml(report.target_author_name)}</strong></div>` : ''}`
                 : '';
 
             document.getElementById('modalReportInfo').innerHTML = `
-                <div><strong class="text-white">${Layout.escapeHtml(I18n.t('admin.modal_target_type'))}</strong> <span class="uppercase text-substackOrange font-bold">${Layout.escapeHtml(typeLabels[report.target_type] || report.target_type)}</span></div>
-                <div><strong class="text-white">${Layout.escapeHtml(I18n.t('admin.modal_reporter'))}</strong> ${Layout.escapeHtml(reporterName)}</div>
-                <div><strong class="text-white">${Layout.escapeHtml(I18n.t('admin.modal_reason'))}</strong> <span class="text-rose-300">"${Layout.escapeHtml(report.reason)}"</span></div>
-                ${report.target_type === 'comment' ? `<div class="pt-1"><strong class="text-white">Nội dung bình luận:</strong>${targetContentHtml}</div>` : ''}
-                <div class="pt-1"><strong class="text-white">Liên kết đối tượng:</strong> ${targetLinkHtml}</div>
+                <div><strong class="text-white">${Layout.escapeHtml(tr('admin.modal_target_type'))}</strong> <span class="uppercase text-substackOrange font-bold">${Layout.escapeHtml(typeLabels[report.target_type] || report.target_type)}</span></div>
+                <div><strong class="text-white">${Layout.escapeHtml(tr('admin.modal_reporter'))}</strong> ${Layout.escapeHtml(reporterName)}</div>
+                <div><strong class="text-white">${Layout.escapeHtml(tr('admin.modal_reason'))}</strong> <span class="text-rose-300">"${Layout.escapeHtml(report.reason || '')}"</span></div>
+                ${report.target_type === 'comment' ? `<div class="pt-1"><strong class="text-white">${Layout.escapeHtml(tr('admin.comment_content_label'))}:</strong>${targetContentHtml}</div>` : ''}
+                <div class="pt-1"><strong class="text-white">${Layout.escapeHtml(tr('admin.target_link_label'))}:</strong> ${targetLinkHtml}</div>
             `;
 
-            document.getElementById('handleReportModal').classList.remove('hidden');
+            const modal = document.getElementById('handleReportModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
         }
 
         function closeHandleModal() {
-            document.getElementById('handleReportModal').classList.add('hidden');
+            const modal = document.getElementById('handleReportModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
             currentHandlingReportId = null;
         }
 
@@ -509,11 +448,7 @@
 
             const payload = uiAction === 'dismiss'
                 ? { status: 'dismissed', action: null, handle_note: handleNote }
-                : {
-                    status: 'resolved',
-                    action: uiAction === 'delete_content' ? 'delete_target' : uiAction,
-                    handle_note: handleNote
-                };
+                : { status: 'resolved', action: uiAction === 'delete_content' ? 'delete_target' : uiAction, handle_note: handleNote };
 
             try {
                 const res = await fetch(`${REPORTS_API}/admin/${encodeURIComponent(reportId)}/handle`, {
@@ -523,16 +458,15 @@
                 });
                 const json = await res.json().catch(() => ({}));
                 if (!res.ok || json?.success === false) {
-                    Layout.showToast(json?.message || 'Không cập nhật được báo cáo.', 'error');
+                    Layout.showToast(json?.message || tr('admin.report_update_error'), 'error');
                     return;
                 }
-
                 closeHandleModal();
-                Layout.showToast(I18n.t('admin.report_resolved'), 'success');
+                Layout.showToast(tr('admin.report_resolved'), 'success');
                 await renderReportsTable(false);
                 Layout.renderAdminSidebar('reports', 'adminSidebar');
             } catch (err) {
-                Layout.showToast('Lỗi kết nối tới máy chủ xử lý báo cáo.', 'error');
+                Layout.showToast(tr('admin.report_network_error'), 'error');
             }
         }
     </script>

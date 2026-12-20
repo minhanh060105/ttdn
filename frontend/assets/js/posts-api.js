@@ -90,11 +90,40 @@ window.PostsApi = (function () {
     return data;
   }
 
+  function getActiveLang() {
+    const raw =
+      (window.I18n && typeof window.I18n.getCurrentLang === 'function'
+        ? window.I18n.getCurrentLang()
+        : null) ||
+      localStorage.getItem('lang') ||
+      localStorage.getItem('i18n_lang') ||
+      'vi';
+    return String(raw).toLowerCase().slice(0, 2);
+  }
+
   return {
+    getFeed: ({ feed = 'for_you', q = '', seen = [], lang, strictLang = true } = {}) => {
+      const qs = new URLSearchParams();
+      if (feed) qs.set('feed', feed);
+      if (q) qs.set('q', q);
+      if (Array.isArray(seen) && seen.length > 0) qs.set('seen', seen.join(','));
+      const activeLang = (lang || getActiveLang()).toLowerCase().slice(0, 2);
+      if (activeLang) qs.set('lang', activeLang);
+      qs.set('strict_lang', strictLang ? '1' : '0');
+      return request(`?${qs.toString()}`, { cache: 'no-store' });
+    },
+    getPublished: ({ q = '', lang, strictLang = true } = {}) => {
+      const qs = new URLSearchParams();
+      if (q) qs.set('q', q);
+      const activeLang = (lang || getActiveLang()).toLowerCase().slice(0, 2);
+      if (activeLang) qs.set('lang', activeLang);
+      qs.set('strict_lang', strictLang ? '1' : '0');
+      return request(`?${qs.toString()}`, { cache: 'no-store' });
+    },
     createPost: (payload) =>
       request('', { method: 'POST', body: JSON.stringify(payload) }),
     updatePost: (id, payload) =>
-      request(`/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+      request(`/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
     deletePost: (id) => request(`/${id}`, { method: 'DELETE' }),
     deleteComment: (postId, commentId) =>
       request(`/${postId}/comments/${commentId}`, { method: 'DELETE' }),

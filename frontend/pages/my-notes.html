@@ -192,8 +192,17 @@
                     onSubmit: (values) => saveEditNote(values)
                 });
 
-                updateCharCount('');
+                updateCharCount(document.getElementById('noteContentInput')?.value || '');
                 renderNotesList();
+
+                const refreshOnLangChange = () => {
+                    updateCharCount(document.getElementById('noteContentInput')?.value || '');
+                    if (avatarEl) avatarEl.alt = I18n.t('notes.avatar_alt');
+                    renderNotesList();
+                };
+
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
 
                 window.addEventListener('demoStateChanged', () => {
                     renderNotesList();
@@ -330,7 +339,7 @@
 
                             ${note.source_post ? `
                                 <a href="post-detail.html?slug=${encodeURIComponent(note.source_post.slug || '')}" class="block bg-darkBg border border-borderDark hover:border-substackOrange/60 rounded-xl p-3 text-xs space-y-0.5 transition">
-                                    <span class="text-[10px] text-substackOrange font-semibold uppercase tracking-wide">Bài viết đã lưu</span>
+                                    <span class="text-[10px] text-substackOrange font-semibold uppercase tracking-wide">${Layout.escapeHtml(I18n.t('notes.saved_post_badge'))}</span>
                                     <div class="font-bold text-white line-clamp-2">${Layout.escapeHtml(note.source_post.title || '')}</div>
                                     ${note.source_post.author_name ? `<div class="text-[11px] text-gray-400">${Layout.escapeHtml(note.source_post.author_name)}</div>` : ''}
                                 </a>

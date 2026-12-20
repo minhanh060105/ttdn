@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bài viết của tôi | Substack Studio</title>
-    <!-- Tailwind CSS CDN -->
+    <title data-i18n="myPosts.page_title">Bài viết của tôi | Substack Studio</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,62 +27,52 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
     <div class="flex flex-1 max-w-7xl mx-auto w-full">
-        <!-- Sidebar trái -->
         <aside id="appSidebar"></aside>
 
-        <!-- Main content Blogger -->
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
-            
-            <!-- Header bài viết của tôi -->
+
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
                         <i class="fa-solid fa-newspaper text-substackOrange"></i>
-                        <span>Quản lý bài viết của tôi</span>
+                        <span data-i18n="myPosts.heading">Quản lý bài viết của tôi</span>
                     </h1>
-                    <p class="text-xs text-gray-400 mt-1">Theo dõi trạng thái kiểm duyệt, chỉnh sửa bản nháp và xuất bản các bài viết từ cơ sở dữ liệu MySQL.</p>
+                    <p class="text-xs text-gray-400 mt-1" data-i18n="myPosts.heading_desc">Theo dõi trạng thái kiểm duyệt, chỉnh sửa bản nháp, gán Publication và xuất bản các bài viết từ cơ sở dữ liệu MySQL.</p>
                 </div>
                 <a href="post-editor.html?new=true" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition shadow flex items-center space-x-2 self-start sm:self-auto">
                     <i class="fa-solid fa-plus"></i>
-                    <span>Tạo bài viết mới</span>
+                    <span data-i18n="myPosts.create">Tạo bài viết mới</span>
                 </a>
             </div>
 
-            <!-- Tab lọc theo 4 trạng thái: Tất cả / Đã đăng (published) / Chờ duyệt (pending) / Bản nháp (draft) / Bị từ chối (rejected) -->
             <div class="flex space-x-2 border-b border-borderDark pb-2 overflow-x-auto text-xs font-semibold">
                 <button type="button" onclick="filterStatus('all')" id="tab-all" class="px-3.5 py-2 rounded-xl bg-substackOrange text-white transition">
-                    Tất cả (<span id="count-all">0</span>)
+                    <span data-i18n="myPosts.tab_all">Tất cả</span> (<span id="count-all">0</span>)
                 </button>
                 <button type="button" onclick="filterStatus('published')" id="tab-published" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
-                    Đã đăng (<span id="count-published">0</span>)
+                    <span data-i18n="myPosts.tab_published">Đã đăng</span> (<span id="count-published">0</span>)
                 </button>
                 <button type="button" onclick="filterStatus('pending')" id="tab-pending" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
-                    Chờ duyệt (<span id="count-pending">0</span>)
+                    <span data-i18n="myPosts.tab_pending">Chờ duyệt</span> (<span id="count-pending">0</span>)
                 </button>
                 <button type="button" onclick="filterStatus('draft')" id="tab-draft" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
-                    Bản nháp (<span id="count-draft">0</span>)
+                    <span data-i18n="myPosts.tab_draft">Bản nháp</span> (<span id="count-draft">0</span>)
                 </button>
                 <button type="button" onclick="filterStatus('rejected')" id="tab-rejected" class="px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition">
-                    Bị từ chối (<span id="count-rejected">0</span>)
+                    <span data-i18n="myPosts.tab_rejected">Bị từ chối</span> (<span id="count-rejected">0</span>)
                 </button>
             </div>
 
-            <!-- Danh sách bài viết dạng bảng / thẻ -->
-            <div id="myPostsListContainer" class="space-y-4">
-                <!-- Render qua JS -->
-            </div>
+            <div id="myPostsListContainer" class="space-y-4"></div>
 
         </main>
     </div>
 
-    <!-- Bottom Nav Mobile -->
     <nav id="appBottomNav"></nav>
 
-    <!-- Script & Mock Data -->
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
@@ -93,22 +82,32 @@
         const API_BASE_URL = 'http://localhost:3000/api';
         let currentStatusFilter = 'all';
         let myPostsList = [];
+        let myPublicationsList = [];
         let isLoadingPosts = false;
         let loadErrorMessage = '';
         let loadedFromApi = false;
 
-        document.addEventListener('DOMContentLoaded', async () => {
-            if (window.Layout && typeof window.Layout.syncSession === 'function') {
-                await window.Layout.syncSession({ rerender: false });
-            }
-            Layout.renderHeader('appHeader');
-            Layout.renderSidebar('my-posts', 'appSidebar');
-            Layout.renderBottomNav('', 'appBottomNav');
+        document.addEventListener('DOMContentLoaded', () => {
+            I18n.ready(async () => {
+                if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                    await window.Layout.syncSession({ rerender: false });
+                }
+                Layout.renderHeader('appHeader');
+                Layout.renderSidebar('my-posts', 'appSidebar');
+                Layout.renderBottomNav('', 'appBottomNav');
 
-            await fetchAndRenderMyPosts();
+                await Promise.all([loadMyPublications(), fetchAndRenderMyPosts()]);
 
-            window.addEventListener('demoStateChanged', () => {
-                renderPostCards();
+                const refreshOnLangChange = () => {
+                    renderPostCards();
+                };
+
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
+
+                window.addEventListener('demoStateChanged', () => {
+                    renderPostCards();
+                });
             });
         });
 
@@ -124,22 +123,75 @@
             return headers;
         }
 
+        async function loadMyPublications() {
+            const me = window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
+            if (!me) {
+                myPublicationsList = [];
+                return;
+            }
+            try {
+                const res = await fetch(`${API_BASE_URL}/publications`, {
+                    cache: 'no-store',
+                    headers: buildAuthHeaders(),
+                    signal: AbortSignal.timeout(3500)
+                });
+                const json = await res.json().catch(() => null);
+                const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                myPublicationsList = list.filter(p => !p.owner_id || String(p.owner_id) === String(me.id));
+            } catch (_) {
+                myPublicationsList = [];
+            }
+        }
+
+        function getPublicationName(pubId) {
+            if (pubId == null || pubId === '') return 'Không (Mặc định)';
+            const found = myPublicationsList.find(p => String(p.id) === String(pubId));
+            return found ? found.name : `Publication #${pubId}`;
+        }
+
+        async function assignPostPublication(postId, pubIdRaw) {
+            const pubId = pubIdRaw === '' ? null : Number(pubIdRaw);
+            try {
+                if (loadedFromApi && window.PostsApi && typeof window.PostsApi.updatePost === 'function') {
+                    await window.PostsApi.updatePost(postId, { publication_id: pubId });
+                } else if (loadedFromApi) {
+                    const res = await fetch(`http://localhost:3000/posts/${encodeURIComponent(postId)}`, {
+                        method: 'PATCH',
+                        headers: buildAuthHeaders(),
+                        body: JSON.stringify({ publication_id: pubId })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || data.success === false) {
+                        throw new Error(data.message || `HTTP ${res.status}`);
+                    }
+                }
+
+                myPostsList = myPostsList.map(p =>
+                    String(p.id) === String(postId) ? { ...p, publication_id: pubId } : p
+                );
+                Layout.showToast(
+                    pubId ? `Đã đưa bài vào "${getPublicationName(pubId)}".` : 'Đã gỡ bài khỏi Publication (về mặc định).',
+                    'success'
+                );
+                renderPostCards();
+            } catch (err) {
+                Layout.showToast(err?.message || 'Không thể cập nhật Publication.', 'error');
+            }
+        }
+
         function filterStatus(status) {
             currentStatusFilter = status;
             ['all', 'published', 'pending', 'draft', 'rejected'].forEach(s => {
                 const btn = document.getElementById(`tab-${s}`);
                 if (btn) {
-                    if (s === status) {
-                        btn.className = "px-3.5 py-2 rounded-xl bg-substackOrange text-white transition font-semibold";
-                    } else {
-                        btn.className = "px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition font-medium";
-                    }
+                    btn.className = s === status
+                        ? 'px-3.5 py-2 rounded-xl bg-substackOrange text-white transition font-semibold'
+                        : 'px-3.5 py-2 rounded-xl text-gray-400 hover:text-white transition font-medium';
                 }
             });
             renderPostCards();
         }
 
-        // ƯU TIÊN LẤY TỪ /api/posts/mine (MYSQL)
         async function fetchAndRenderMyPosts() {
             isLoadingPosts = true;
             loadErrorMessage = '';
@@ -169,13 +221,12 @@
                     renderPostCards();
                     return;
                 }
-                throw new Error('Dữ liệu /api/posts/mine không hợp lệ.');
+                throw new Error(I18n.t('myPosts.load_error'));
             } catch (err) {
-                console.warn('API /api/posts/mine lỗi:', err);
+                console.warn('API /posts/mine lỗi:', err);
                 isLoadingPosts = false;
-                loadErrorMessage = err?.message || 'Không thể tải danh sách bài viết từ MySQL.';
+                loadErrorMessage = err?.message || I18n.t('myPosts.load_error');
 
-                // Chỉ fallback MockData nếu chưa có phiên đăng nhập thật
                 const currentUser = Layout.getCurrentUser();
                 if (!currentUser?.id && window.MockData?.posts) {
                     myPostsList = (MockData.posts || []).filter(p => !p.deleted_at);
@@ -200,7 +251,6 @@
                 return;
             }
 
-            // Cập nhật số đếm trên tab từ toàn bộ bài của user
             const allPosts = [...myPostsList];
             document.getElementById('count-all').textContent = allPosts.length;
             document.getElementById('count-published').textContent = allPosts.filter(p => p.status === 'published').length;
@@ -212,18 +262,16 @@
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
-                        <h3 class="text-sm font-bold text-white">Lỗi kết nối dữ liệu bài viết</h3>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(loadErrorMessage || 'Không thể tải danh sách bài viết của bạn. Vui lòng thử lại.')}</p>
-                        <button type="button" onclick="fetchAndRenderMyPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('myPosts.error_title'))}</h3>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(loadErrorMessage || I18n.t('myPosts.load_error'))}</p>
+                        <button type="button" onclick="fetchAndRenderMyPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button>
                     </div>
                 `;
                 return;
             }
 
             let posts = allPosts;
-
             if (state === 'empty') posts = [];
-
             if (currentStatusFilter !== 'all') {
                 posts = posts.filter(p => p.status === currentStatusFilter);
             }
@@ -234,22 +282,28 @@
                         <div class="w-12 h-12 bg-borderDark/60 text-gray-500 rounded-full flex items-center justify-center mx-auto text-xl">
                             <i class="fa-regular fa-newspaper"></i>
                         </div>
-                        <h3 class="text-sm font-bold text-white">Chưa có bài viết nào ở mục này</h3>
-                        <p class="text-xs text-gray-400 max-w-sm mx-auto">Bạn chưa có bài viết nào phù hợp với bộ lọc đã chọn.</p>
+                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('myPosts.empty_filter_title'))}</h3>
+                        <p class="text-xs text-gray-400 max-w-sm mx-auto">${Layout.escapeHtml(I18n.t('myPosts.empty_filter_desc'))}</p>
                         <a href="post-editor.html?new=true" class="inline-block mt-2 bg-substackOrange text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow">
-                            Soạn bài viết mới
+                            ${Layout.escapeHtml(I18n.t('myPosts.empty_cta'))}
                         </a>
                     </div>
                 `;
                 return;
             }
 
+            const pubOptionsHtml = (selectedId) =>
+                `<option value="" ${!selectedId ? 'selected' : ''}>Không (Mặc định)</option>` +
+                myPublicationsList.map(pub =>
+                    `<option value="${pub.id}" ${String(pub.id) === String(selectedId) ? 'selected' : ''}>${Layout.escapeHtml(pub.name)}</option>`
+                ).join('');
+
             container.innerHTML = posts.map(post => {
                 const statusBadges = {
-                    published: '<span class="px-2.5 py-1 bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-circle-check"></i><span>ĐÃ ĐĂNG</span></span>',
-                    pending: '<span class="px-2.5 py-1 bg-amber-950/60 border border-amber-500/40 text-amber-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-clock"></i><span>CHỜ DUYỆT</span></span>',
-                    draft: '<span class="px-2.5 py-1 bg-gray-800 border border-borderDark text-gray-300 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-regular fa-file-lines"></i><span>BẢN NHÁP</span></span>',
-                    rejected: '<span class="px-2.5 py-1 bg-rose-950/60 border border-rose-500/40 text-rose-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-ban"></i><span>BỊ TỪ CHỐI</span></span>'
+                    published: `<span class="px-2.5 py-1 bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-circle-check"></i><span>${Layout.escapeHtml(I18n.t('myPosts.status_published'))}</span></span>`,
+                    pending: `<span class="px-2.5 py-1 bg-amber-950/60 border border-amber-500/40 text-amber-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-clock"></i><span>${Layout.escapeHtml(I18n.t('myPosts.status_pending'))}</span></span>`,
+                    draft: `<span class="px-2.5 py-1 bg-gray-800 border border-borderDark text-gray-300 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-regular fa-file-lines"></i><span>${Layout.escapeHtml(I18n.t('myPosts.status_draft'))}</span></span>`,
+                    rejected: `<span class="px-2.5 py-1 bg-rose-950/60 border border-rose-500/40 text-rose-400 text-[10px] font-bold rounded-lg flex items-center space-x-1"><i class="fa-solid fa-ban"></i><span>${Layout.escapeHtml(I18n.t('myPosts.status_rejected'))}</span></span>`
                 };
 
                 const rawContent = post.content ?? post.content_html ?? '';
@@ -259,29 +313,35 @@
                 return `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 hover:border-gray-600 transition" id="post-row-${post.id}">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div class="flex items-center space-x-2">
+                            <div class="flex items-center flex-wrap gap-2">
                                 ${statusBadges[post.status] || ''}
-                                <span class="text-[11px] text-gray-500">Tạo ngày: ${Layout.formatDate(post.created_at)}</span>
+                                <span class="px-2.5 py-1 bg-cardBg border border-borderDark text-gray-300 text-[10px] font-semibold rounded-lg">
+                                    <i class="fa-solid fa-layer-group text-substackOrange mr-1"></i>${Layout.escapeHtml(getPublicationName(post.publication_id))}
+                                </span>
+                                <span class="text-[11px] text-gray-500">${Layout.escapeHtml(I18n.t('myPosts.created_at'))}: ${Layout.formatDate(post.created_at)}</span>
                             </div>
 
-                            <div class="flex items-center space-x-2 text-xs">
+                            <div class="flex items-center flex-wrap gap-2 text-xs">
+                                <select onchange="assignPostPublication('${post.id}', this.value)" class="px-2.5 py-1.5 bg-darkBg border border-borderDark rounded-lg text-gray-200 focus:outline-none focus:border-substackOrange" title="Đưa bài vào Publication">
+                                    ${pubOptionsHtml(post.publication_id)}
+                                </select>
+
                                 ${post.status === 'published' ? `
-                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" target="_blank" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark" title="Xem trên web">
-                                        <i class="fa-regular fa-eye mr-1"></i> Xem bài
+                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" target="_blank" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark" title="${Layout.escapeHtml(I18n.t('myPosts.view_title'))}">
+                                        <i class="fa-regular fa-eye mr-1"></i> ${Layout.escapeHtml(I18n.t('myPosts.view'))}
                                     </a>
                                 ` : ''}
 
-                                <a href="post-editor.html?id=${post.id}" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-200 rounded-lg border border-borderDark font-medium" title="Chỉnh sửa bài viết">
-                                    <i class="fa-regular fa-pen-to-square mr-1"></i> Sửa
+                                <a href="post-editor.html?id=${post.id}" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-200 rounded-lg border border-borderDark font-medium" title="${Layout.escapeHtml(I18n.t('myPosts.edit_title'))}">
+                                    <i class="fa-regular fa-pen-to-square mr-1"></i> ${Layout.escapeHtml(I18n.t('myPosts.edit'))}
                                 </a>
 
-                                <button type="button" onclick="deleteMyPost('${post.id}')" class="px-3 py-1.5 bg-cardBg hover:bg-red-950/60 text-gray-400 hover:text-red-400 rounded-lg border border-borderDark transition" title="Xóa bài viết">
-                                    <i class="fa-regular fa-trash-can mr-1"></i> Xóa
+                                <button type="button" onclick="deleteMyPost('${post.id}')" class="px-3 py-1.5 bg-cardBg hover:bg-red-950/60 text-gray-400 hover:text-red-400 rounded-lg border border-borderDark transition" title="${Layout.escapeHtml(I18n.t('myPosts.delete_title'))}">
+                                    <i class="fa-regular fa-trash-can mr-1"></i> ${Layout.escapeHtml(I18n.t('myPosts.delete'))}
                                 </button>
                             </div>
                         </div>
 
-                        <!-- Tiêu đề & nội dung trích -->
                         <div>
                             <h2 class="text-base sm:text-lg font-bold text-white hover:text-substackOrange transition">
                                 <a href="post-editor.html?id=${post.id}">${Layout.escapeHtml(post.title || post.slug || '')}</a>
@@ -291,27 +351,26 @@
                             </p>
                         </div>
 
-                        <!-- Banner hiển thị LÝ DO BỊ TỪ CHỐI (nếu có) + Nút Sửa và gửi lại -->
                         ${post.status === 'rejected' ? `
                             <div class="p-3.5 bg-rose-950/40 border border-rose-500/40 rounded-xl space-y-2 text-xs">
                                 <div class="flex items-center space-x-2 font-bold text-rose-300">
                                     <i class="fa-solid fa-circle-exclamation text-rose-400"></i>
-                                    <span>Lý do Ban quản trị từ chối phê duyệt:</span>
+                                    <span>${Layout.escapeHtml(I18n.t('myPosts.reject_reason'))}</span>
                                 </div>
-                                <p class="text-gray-300 leading-relaxed italic">${Layout.escapeHtml(rejectReason || 'Nội dung chưa đáp ứng tiêu chuẩn cộng đồng.')}</p>
+                                <p class="text-gray-300 leading-relaxed italic">${Layout.escapeHtml(rejectReason || I18n.t('myPosts.reject_default'))}</p>
                                 <div class="pt-1">
                                     <a href="post-editor.html?id=${post.id}&resubmit=true" class="inline-flex items-center space-x-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-1.5 rounded-lg text-xs shadow transition">
                                         <i class="fa-solid fa-rotate-right"></i>
-                                        <span>Sửa và gửi lại kiểm duyệt</span>
+                                        <span>${Layout.escapeHtml(I18n.t('myPosts.resubmit'))}</span>
                                     </a>
                                 </div>
                             </div>
                         ` : ''}
 
                         <div class="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-borderDark">
-                            <span>Slug: <code class="text-gray-400">/${Layout.escapeHtml(post.slug || '')}</code></span>
+                            <span>${Layout.escapeHtml(I18n.t('myPosts.slug_label'))}: <code class="text-gray-400">/${Layout.escapeHtml(post.slug || '')}</code></span>
                             ${post.status === 'published' ? `
-                                <span><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(post.views_count || 0)} lượt xem</span>
+                                <span><i class="fa-regular fa-eye mr-1"></i>${Layout.escapeHtml(I18n.t('myPosts.views', { count: Layout.formatNumber(post.views_count || 0) }))}</span>
                             ` : ''}
                         </div>
                     </div>
@@ -320,10 +379,11 @@
         }
 
         function deleteMyPost(postId) {
+            const post = myPostsList.find(p => String(p.id) === String(postId));
             Layout.showConfirmModal({
-                title: 'Xóa bài viết',
-                message: 'Bạn có chắc chắn muốn xóa bài viết này không? Hành động này sẽ loại bỏ bài viết khỏi hệ thống.',
-                confirmText: 'Xác nhận xóa',
+                title: I18n.t('myPosts.delete_title'),
+                message: I18n.t('myPosts.delete_message', { title: post?.title || post?.slug || '' }),
+                confirmText: I18n.t('common.delete'),
                 onConfirm: async () => {
                     try {
                         if (loadedFromApi) {
@@ -341,10 +401,10 @@
                             }
                         }
                         myPostsList = myPostsList.filter(p => String(p.id) !== String(postId));
-                        Layout.showToast('Đã xóa bài viết thành công!', 'success');
+                        Layout.showToast(I18n.t('myPosts.deleted'), 'success');
                         renderPostCards();
                     } catch (err) {
-                        Layout.showToast(err?.message || 'Không thể xóa bài viết.', 'error');
+                        Layout.showToast(err?.message || I18n.t('common.error'), 'error');
                     }
                 }
             });

@@ -34,6 +34,22 @@ window.Layout = (function () {
     window.NotificationsUI = (() => {
         const BASE = 'http://localhost:3000/notifications';
         const SEEN_KEY = 'seen_notification_ids';
+        let currentTab = 'all';
+        let cachedItems = [];
+        let isOpen = false;
+        let outsideBound = false;
+
+        function tNotif(key, params = {}, fallback = '') {
+            if (window.I18n && typeof window.I18n.t === 'function') {
+                const val = window.I18n.t(key, params, fallback);
+                if (val && val !== key) return val;
+            }
+            let out = fallback || key;
+            Object.keys(params || {}).forEach((k) => {
+                out = String(out).replace(new RegExp(`\\{${k}\\}`, 'g'), params[k]);
+            });
+            return out;
+        }
 
         function getHeaders() {
             const h = { 'Content-Type': 'application/json' };
@@ -48,61 +64,239 @@ window.Layout = (function () {
         function getSeenSet() {
             try {
                 const arr = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
-                return new Set(Array.isArray(arr) ? arr : []);
+                return new Set(Array.isArray(arr) ? arr.map(String) : []);
             } catch (_) {
                 return new Set();
             }
+        }
+
+        function saveSeenSet(set) {
+            try {
+                localStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(set).slice(-200)));
+            } catch (_) {}
+        }
+
+        function isItemUnread(item) {
+            if (item?.is_read === true) return false;
+            const seen = getSeenSet();
+            return !seen.has(String(item?.id ?? ''));
         }
 
         function updateBadge(count) {
             const badge = document.getElementById('notifBadgeCount');
             if (!badge) return;
             if (count > 0) {
-                badge.textContent = count > 9 ? '9+' : String(count);
+                badge.textContent = count > 99 ? '99+' : String(count);
                 badge.classList.remove('hidden');
             } else {
                 badge.classList.add('hidden');
             }
         }
 
-        async function loadInto(pop) {
-            pop.innerHTML = '<div class="py-6 text-center text-gray-400">Đang tải thông báo...</div>';
-            try {
-                const res = await fetch(BASE, { cache: 'no-store', headers: getHeaders() });
-                const json = await res.json().catch(() => ({}));
-                const items = Array.isArray(json?.data) ? json.data : [];
+        function formatRelativeTime(dateStr) {
+            if (!dateStr) return '';
+            const ts = new Date(dateStr).getTime();
+            if (Number.isNaN(ts)) return Layout.formatDate(dateStr);
+            const diffMs = Math.max(0, Date.now() - ts);
+            const mins = Math.floor(diffMs / 60000);
+            if (mins < 1) return tNotif('notif.just_now', {}, 'Vừa xong');
+            if (mins < 60) return tNotif('notif.minutes_ago', { n: mins }, `${mins} phút`);
+            const hours = Math.floor(mins / 60);
+            if (hours < 24) return tNotif('notif.hours_ago', { n: hours }, `${hours} giờ`);
+            const days = Math.floor(hours / 24);
+            if (days < 7) return tNotif('notif.days_ago', { n: days }, `${days} ngày`);
+            return Layout.formatDate(dateStr);
+        }
 
-                const seen = getSeenSet();
-                items.forEach((it) => seen.add(it.id));
-                localStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(seen).slice(-100)));
-                updateBadge(0);
+        function getTypeBadge(type) {
+            switch (type) {
+                case 'follow':
+                    return { icon: 'fa-solid fa-user-plus', bg: 'bg-sky-500' };
+                case 'reaction':
+                    return { icon: 'fa-solid fa-heart', bg: 'bg-rose-500' };
+                case 'comment':
+                    return { icon: 'fa-solid fa-comment', bg: 'bg-emerald-500' };
+                case 'report_handled':
+                    return { icon: 'fa-solid fa-shield-halved', bg: 'bg-indigo-500' };
+                case 'moderation_action':
+                    return { icon: 'fa-solid fa-triangle-exclamation', bg: 'bg-amber-500' };
+                default:
+                    return { icon: 'fa-solid fa-bell', bg: 'bg-substackOrange' };
+            }
+        }
 
-                if (items.length === 0) {
-                    pop.innerHTML = '<div class="py-6 text-center text-gray-400">Chưa có thông báo mới.</div>';
-                    return;
-                }
+        function ensurePopover() {
+            let pop = document.getElementById('notifDropdownPopover');
+            if (pop) return pop;
 
-                pop.innerHTML = `
-                    <div class="flex items-center justify-between px-2 pb-2 border-b border-borderDark">
-                        <span class="font-bold text-white">Thông báo</span>
-                        <span class="text-[10px] text-gray-500">${items.length} hoạt động</span>
+            pop = document.createElement('div');
+            pop.id = 'notifDropdownPopover';
+            pop.className = 'hidden fixed right-4 top-14 w-[360px] max-w-[92vw] max-h-[82vh] bg-[#242526] border border-[#3a3b3c] rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col text-xs';
+            document.body.appendChild(pop);
+
+            if (!outsideBound) {
+                outsideBound = true;
+                document.addEventListener('click', (e) => {
+                    const currentPop = document.getElementById('notifDropdownPopover');
+                    const bellBtn = document.getElementById('notifBellBtn');
+                    if (currentPop && !currentPop.classList.contains('hidden')) {
+                        if (!currentPop.contains(e.target) && !bellBtn?.contains(e.target)) {
+                            currentPop.classList.add('hidden');
+                            isOpen = false;
+                        }
+                    }
+                });
+            }
+            return pop;
+        }
+
+        function buildRowHtml(item) {
+            const unread = isItemUnread(item);
+            const badge = getTypeBadge(item.type);
+            const idStr = String(item.id ?? '');
+            const timeLabel = formatRelativeTime(item.created_at);
+
+            return `
+                <a href="${Layout.escapeHtml(item.target_url || 'index.html')}"
+                   onclick="NotificationsUI.markOneRead('${Layout.escapeHtml(idStr)}')"
+                   class="flex items-start gap-3 px-2.5 py-2 rounded-xl hover:bg-[#3a3b3c] transition ${unread ? 'bg-[#2e3033]/60' : ''}">
+                    <div class="relative flex-shrink-0">
+                        <img src="${Layout.escapeHtml(item.actor_avatar || 'https://i.pravatar.cc/150')}"
+                             alt="${Layout.escapeHtml(item.actor_name || tNotif('notif.member', {}, 'Thành viên'))}"
+                             class="w-12 h-12 rounded-full object-cover border border-[#3a3b3c]">
+                        <span class="w-6 h-6 rounded-full ${badge.bg} border-2 border-[#242526] flex items-center justify-center absolute -bottom-0.5 -right-0.5 text-white text-[10px]">
+                            <i class="${badge.icon}"></i>
+                        </span>
                     </div>
-                    ${items.map((it) => `
-                        <a href="${Layout.escapeHtml(it.target_url || 'index.html')}" class="flex items-start space-x-2.5 p-2 rounded-xl hover:bg-cardBg transition">
-                            <img src="${Layout.escapeHtml(it.actor_avatar || 'https://i.pravatar.cc/150')}" class="w-8 h-8 rounded-full object-cover flex-shrink-0">
-                            <div class="min-w-0 flex-1">
-                                <p class="text-gray-200 leading-snug">
-                                    <strong class="text-white">${Layout.escapeHtml(it.actor_name || 'Thành viên')}</strong>
-                                    ${it.actor_handle ? `<span class="text-gray-400"> @${Layout.escapeHtml(it.actor_handle)}</span>` : ''}
-                                    ${Layout.escapeHtml(it.message || '')}
-                                </p>
-                                <span class="text-[10px] text-gray-500">${Layout.formatDate(it.created_at)}</span>
+                    <div class="flex-1 min-w-0 pr-1">
+                        <p class="text-[13px] leading-snug ${unread ? 'text-gray-100' : 'text-gray-300'} line-clamp-3">
+                            <strong class="font-semibold text-white">${Layout.escapeHtml(item.actor_name || tNotif('notif.system', {}, 'Hệ thống'))}</strong>
+                            ${item.actor_handle ? `<span class="text-gray-400"> @${Layout.escapeHtml(item.actor_handle)}</span>` : ''}
+                            ${Layout.escapeHtml(item.message || '')}
+                        </p>
+                        <span class="text-[11px] font-medium mt-0.5 block ${unread ? 'text-sky-400' : 'text-gray-400'}">
+                            ${Layout.escapeHtml(timeLabel)}
+                        </span>
+                    </div>
+                    ${unread ? `<span class="w-2.5 h-2.5 rounded-full bg-sky-500 flex-shrink-0 mt-5"></span>` : ''}
+                </a>
+            `;
+        }
+
+        function renderPopover(pop, loading = false, errorMsg = '') {
+            const tabAllCls = currentTab === 'all'
+                ? 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-400 transition'
+                : 'px-3.5 py-1.5 rounded-full text-xs font-semibold text-gray-300 hover:bg-[#3a3b3c] transition';
+            const tabUnreadCls = currentTab === 'unread'
+                ? 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-400 transition'
+                : 'px-3.5 py-1.5 rounded-full text-xs font-semibold text-gray-300 hover:bg-[#3a3b3c] transition';
+
+            let bodyHtml = '';
+            if (loading) {
+                bodyHtml = `<div class="py-10 text-center text-gray-400">${Layout.escapeHtml(tNotif('notif.loading', {}, 'Đang tải thông báo...'))}</div>`;
+            } else if (errorMsg) {
+                bodyHtml = `<div class="py-10 text-center text-rose-400">${Layout.escapeHtml(errorMsg)}</div>`;
+            } else {
+                const filtered = currentTab === 'unread'
+                    ? cachedItems.filter(isItemUnread)
+                    : cachedItems;
+
+                if (filtered.length === 0) {
+                    const emptyText = currentTab === 'unread'
+                        ? tNotif('notif.empty_unread', {}, 'Bạn không có thông báo chưa đọc nào.')
+                        : tNotif('notif.empty_all', {}, 'Chưa có thông báo mới.');
+                    bodyHtml = `<div class="py-10 text-center text-gray-400">${Layout.escapeHtml(emptyText)}</div>`;
+                } else {
+                    const now = Date.now();
+                    const groupNew = [];
+                    const groupToday = [];
+                    const groupEarlier = [];
+
+                    for (const it of filtered) {
+                        const diffHours = (now - new Date(it.created_at || 0).getTime()) / 3600000;
+                        if (diffHours <= 6) groupNew.push(it);
+                        else if (diffHours <= 24) groupToday.push(it);
+                        else groupEarlier.push(it);
+                    }
+
+                    const readAllLabel = tNotif('notif.read_all', {}, 'Đọc tất cả');
+                    const renderSection = (title, rows, showReadAll) => {
+                        if (!rows.length) return '';
+                        return `
+                            <div class="pt-2">
+                                <div class="flex items-center justify-between px-2.5 pb-1">
+                                    <span class="text-[13px] font-bold text-white">${Layout.escapeHtml(title)}</span>
+                                    ${showReadAll ? `<button type="button" onclick="NotificationsUI.markAllRead()" class="text-xs text-sky-400 hover:underline">${Layout.escapeHtml(readAllLabel)}</button>` : ''}
+                                </div>
+                                <div class="space-y-0.5">${rows.map(buildRowHtml).join('')}</div>
                             </div>
-                        </a>
-                    `).join('')}
-                `;
+                        `;
+                    };
+
+                    bodyHtml =
+                        renderSection(tNotif('notif.group_new', {}, 'Mới'), groupNew, true) +
+                        renderSection(tNotif('notif.group_today', {}, 'Hôm nay'), groupToday, groupNew.length === 0) +
+                        renderSection(tNotif('notif.group_earlier', {}, 'Trước đó'), groupEarlier, groupNew.length === 0 && groupToday.length === 0);
+                }
+            }
+
+            pop.innerHTML = `
+                <div class="px-4 pt-3 pb-2 border-b border-[#3a3b3c]">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-bold text-white">${Layout.escapeHtml(tNotif('notif.title', {}, 'Thông báo'))}</h3>
+                        <div class="relative">
+                            <button type="button" onclick="NotificationsUI.toggleOptions(event)"
+                                class="w-8 h-8 rounded-full hover:bg-[#3a3b3c] text-gray-300 flex items-center justify-center transition"
+                                title="${Layout.escapeHtml(tNotif('common.options', {}, 'Tùy chọn'))}">
+                                <i class="fa-solid fa-ellipsis"></i>
+                            </button>
+                            <div id="notifOptionsMenu"
+                                class="hidden absolute right-0 mt-1 w-56 bg-[#242526] border border-[#3a3b3c] rounded-xl shadow-xl py-1.5 z-50 text-xs">
+                                <button type="button" onclick="NotificationsUI.markAllRead()"
+                                    class="w-full px-3.5 py-2 text-left text-gray-200 hover:bg-[#3a3b3c] flex items-center gap-2.5">
+                                    <i class="fa-solid fa-check-double text-sky-400"></i>
+                                    <span>${Layout.escapeHtml(tNotif('notif.mark_all_read', {}, 'Đánh dấu tất cả là đã đọc'))}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 mt-2.5">
+                        <button type="button" onclick="NotificationsUI.setTab('all')" class="${tabAllCls}">${Layout.escapeHtml(tNotif('notif.tab_all', {}, 'Tất cả'))}</button>
+                        <button type="button" onclick="NotificationsUI.setTab('unread')" class="${tabUnreadCls}">${Layout.escapeHtml(tNotif('notif.tab_unread', {}, 'Chưa đọc'))}</button>
+                    </div>
+                </div>
+                <div class="flex-1 overflow-y-auto px-2 pb-3 space-y-1">${bodyHtml}</div>
+            `;
+        }
+
+        async function fetchNotifications() {
+            const user =
+                window.Layout && typeof window.Layout.getCurrentUser === 'function'
+                    ? window.Layout.getCurrentUser()
+                    : readStoredUser();
+            if (!user?.id) {
+                cachedItems = [];
+                updateBadge(0);
+                return [];
+            }
+
+            const lang = window.I18n ? window.I18n.getCurrentLang() : 'vi';
+            const url = `${BASE}?lang=${encodeURIComponent(lang)}`;
+            const res = await fetch(url, { cache: 'no-store', headers: getHeaders() });
+            const json = await res.json().catch(() => ({}));
+            const items = Array.isArray(json?.data) ? json.data : [];
+            cachedItems = items;
+            updateBadge(items.filter(isItemUnread).length);
+            return items;
+        }
+
+        async function loadInto(pop) {
+            renderPopover(pop, true);
+            try {
+                await fetchNotifications();
+                renderPopover(pop, false);
             } catch (_) {
-                pop.innerHTML = '<div class="py-6 text-center text-rose-400">Không tải được thông báo.</div>';
+                renderPopover(pop, false, tNotif('notif.load_error', {}, 'Không tải được thông báo.'));
             }
         }
 
@@ -110,40 +304,74 @@ window.Layout = (function () {
             if (event) event.stopPropagation();
             document.getElementById('headerUserDropdown')?.classList.add('hidden');
 
-            let pop = document.getElementById('notifDropdownPopover');
-            if (pop) {
-                const willOpen = pop.classList.contains('hidden');
-                pop.classList.toggle('hidden');
-                if (willOpen) await loadInto(pop);
-                return;
+            const pop = ensurePopover();
+            const willOpen = pop.classList.contains('hidden');
+            pop.classList.toggle('hidden', !willOpen);
+            isOpen = willOpen;
+
+            if (willOpen) {
+                await loadInto(pop);
+            } else {
+                document.getElementById('notifOptionsMenu')?.classList.add('hidden');
             }
+        }
 
-            pop = document.createElement('div');
-            pop.id = 'notifDropdownPopover';
-            pop.className = 'fixed right-4 top-14 w-80 max-h-96 overflow-y-auto bg-sidebarBg border border-borderDark rounded-2xl shadow-2xl p-3 z-50 text-xs space-y-2';
-            document.body.appendChild(pop);
+        function toggleOptions(e) {
+            if (e) e.stopPropagation();
+            document.getElementById('notifOptionsMenu')?.classList.toggle('hidden');
+        }
 
-            document.addEventListener('click', (e) => {
-                if (!pop.contains(e.target) && !anchorBtn?.contains(e.target)) {
-                    pop.classList.add('hidden');
-                }
-            });
+        function setTab(tab) {
+            currentTab = tab === 'unread' ? 'unread' : 'all';
+            const pop = document.getElementById('notifDropdownPopover');
+            if (pop) renderPopover(pop, false);
+        }
 
-            await loadInto(pop);
+        function markOneRead(id) {
+            const seen = getSeenSet();
+            seen.add(String(id));
+            saveSeenSet(seen);
+            cachedItems = cachedItems.map((it) =>
+                String(it.id) === String(id) ? { ...it, is_read: true } : it
+            );
+            updateBadge(cachedItems.filter(isItemUnread).length);
+        }
+
+        async function markAllRead() {
+            const seen = getSeenSet();
+            cachedItems.forEach((it) => seen.add(String(it.id)));
+            saveSeenSet(seen);
+            cachedItems = cachedItems.map((it) => ({ ...it, is_read: true }));
+            updateBadge(0);
+
+            const pop = document.getElementById('notifDropdownPopover');
+            if (pop) renderPopover(pop, false);
+
+            try {
+                await fetch(`${BASE}/read-all`, { method: 'PATCH', headers: getHeaders() });
+            } catch (_) {}
         }
 
         async function refreshBadge() {
             try {
-                const res = await fetch(BASE, { cache: 'no-store', headers: getHeaders() });
-                const json = await res.json().catch(() => ({}));
-                const items = Array.isArray(json?.data) ? json.data : [];
-                const seen = getSeenSet();
-                const unread = items.filter((it) => !seen.has(it.id)).length;
-                updateBadge(unread);
+                await fetchNotifications();
+                if (isOpen) {
+                    const pop = document.getElementById('notifDropdownPopover');
+                    if (pop && !pop.classList.contains('hidden')) {
+                        renderPopover(pop, false);
+                    }
+                }
             } catch (_) {}
         }
 
-        return { toggleDropdown, refreshBadge };
+        return {
+            toggleDropdown,
+            toggleOptions,
+            setTab,
+            markOneRead,
+            markAllRead,
+            refreshBadge,
+        };
     })();
 
     // 1. Quản lý Trạng thái & Vai trò (ưu tiên role_id thật từ auth_user / MySQL)
@@ -747,7 +975,7 @@ window.Layout = (function () {
                                 <i class="fa-regular fa-user w-4"></i><span data-i18n="header.profile_page">Xem trang hồ sơ</span>
                             </a>
                             <a href="${basePath}publications.html" class="flex items-center space-x-2 px-3 py-2 hover:bg-borderDark text-gray-300">
-                                <i class="fa-solid fa-layer-group w-4"></i><span>Kênh xuất bản</span>
+                                <i class="fa-solid fa-layer-group w-4"></i><span data-i18n="nav.publications">Kênh xuất bản</span>
                             </a>
                             ${role === 'blogger' || role === 'admin' ? `
                                 <a href="${basePath}my-posts.html" class="flex items-center space-x-2 px-3 py-2 hover:bg-borderDark text-gray-300">
@@ -819,6 +1047,22 @@ window.Layout = (function () {
         }
     }
 
+    async function persistUserPreferredLanguage(code) {
+        const user = getCurrentUser();
+        if (!user?.id || !isLoggedIn()) return;
+        try {
+            await fetch(`${API_BASE_URL}/users/${encodeURIComponent(String(user.id))}/language`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-user-id': String(user.id)
+                },
+                body: JSON.stringify({ preferred_language: code }),
+                signal: AbortSignal.timeout(2500)
+            });
+        } catch (_) {}
+    }
+
     async function selectLanguage(code) {
         const previousLang = window.I18n ? window.I18n.getCurrentLang() : code;
         let changed = false;
@@ -829,12 +1073,15 @@ window.Layout = (function () {
 
         if (!changed) return;
 
+        await persistUserPreferredLanguage(code);
+
         if (code !== previousLang) {
             window.location.reload();
             return;
         }
 
         renderHeader('appHeader');
+        window.NotificationsUI?.refreshBadge?.();
         if (window.I18n) window.I18n.applyI18n();
     }
 
@@ -865,7 +1112,7 @@ window.Layout = (function () {
                     </a>
                     <a href="${basePath}publications.html" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'publications' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-layer-group w-5"></i>
-                        <span>Kênh xuất bản</span>
+                        <span data-i18n="nav.publications">Kênh xuất bản</span>
                     </a>
                     <a href="${basePath}tag.html?slug=trending" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'tag' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
                         <i class="fa-solid fa-hashtag w-5"></i>
@@ -1010,7 +1257,7 @@ window.Layout = (function () {
             </a>
             <a href="${basePath}publications.html" class="flex flex-col items-center py-1 px-2 ${activeNav === 'publications' ? 'text-substackOrange' : 'text-gray-400'}">
                 <i class="fa-solid fa-layer-group text-base"></i>
-                <span class="text-[10px] mt-1">Kênh</span>
+                <span class="text-[10px] mt-1" data-i18n="nav.publications_short">Kênh</span>
             </a>
             ${role === 'blogger' || role === 'admin' ? `
                 <a href="${basePath}post-editor.html?new=true" class="flex flex-col items-center py-1 px-2 ${activeNav === 'create' ? 'text-substackOrange' : 'text-gray-400'}">
@@ -1087,6 +1334,7 @@ window.Layout = (function () {
                 const confirmModal = document.getElementById('globalConfirmModal');
                 if (confirmModal) confirmModal.classList.add('hidden');
                 document.getElementById('notifDropdownPopover')?.classList.add('hidden');
+                document.getElementById('notifOptionsMenu')?.classList.add('hidden');
                 document.getElementById('headerUserDropdown')?.classList.add('hidden');
                 closeLangDropdown(true);
             }

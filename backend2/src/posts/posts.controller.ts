@@ -29,6 +29,8 @@ export class PostsController {
     @Query('q') q?: string,
     @Query('feed') feed?: 'for_you' | 'following' | 'latest',
     @Query('seen') seen?: string,
+    @Query('lang') lang?: string,
+    @Query('strict_lang') strictLang?: string,
     @Headers('x-user-id') userIdHeader?: string,
   ) {
     const userId =
@@ -39,11 +41,20 @@ export class PostsController {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const isStrictLang =
+      strictLang === '1' || String(strictLang || '').toLowerCase() === 'true';
 
     if (feed || userId) {
-      return this.postsService.findFeed(userId, feed || 'for_you', q, seenIds);
+      return this.postsService.findFeed(
+        userId,
+        feed || 'for_you',
+        q,
+        seenIds,
+        lang,
+        isStrictLang,
+      );
     }
-    return this.postsService.findPublished(q);
+    return this.postsService.findPublished(q, lang, isStrictLang);
   }
 
   @Get('mine')
@@ -105,7 +116,7 @@ export class PostsController {
     );
   }
 
-   @Patch(':id')
+  @Patch(':id')
   updateMine(
     @Param('id') id: string,
     @Headers('x-user-id') userIdHeader: string,

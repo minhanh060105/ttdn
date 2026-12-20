@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kênh xuất bản & Đăng ký | Substack</title>
+    <title data-i18n="pub.page_title">Kênh xuất bản & Đăng ký | Substack</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -33,57 +33,53 @@
         <aside id="appSidebar"></aside>
 
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
-            <!-- Header -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-sidebarBg border border-borderDark rounded-2xl p-5">
                 <div>
                     <h1 class="text-xl font-bold text-white flex items-center gap-2">
                         <i class="fa-solid fa-layer-group text-substackOrange"></i>
-                        <span>Kênh xuất bản (Publications)</span>
+                        <span data-i18n="pub.heading">Kênh xuất bản (Publications)</span>
                     </h1>
-                    <p class="text-xs text-gray-400 mt-1">Quản lý bản tin/kênh xuất bản riêng và theo dõi các kênh bạn đã đăng ký (subscriptions).</p>
+                    <p class="text-xs text-gray-400 mt-1" data-i18n="pub.heading_desc">Khám phá các kênh theo lĩnh vực, quản lý bản tin riêng và theo dõi các kênh bạn đã đăng ký.</p>
                 </div>
                 <button type="button" onclick="openPublicationModal()" class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold transition shadow flex items-center gap-2">
                     <i class="fa-solid fa-plus"></i>
-                    <span>Tạo kênh mới</span>
+                    <span data-i18n="pub.create_btn">Tạo kênh mới</span>
                 </button>
             </div>
 
-            <!-- Tabs -->
             <div class="border-b border-borderDark flex space-x-6 text-sm font-semibold overflow-x-auto">
                 <button type="button" id="tabBtn-all" onclick="switchPubTab('all')" class="pb-3 text-white border-b-2 border-substackOrange flex items-center space-x-2 whitespace-nowrap">
                     <i class="fa-regular fa-compass"></i>
-                    <span>Khám phá</span>
+                    <span data-i18n="pub.tab_explore">Khám phá</span>
                     <span id="badge-all" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
                 </button>
                 <button type="button" id="tabBtn-subscribed" onclick="switchPubTab('subscribed')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2 whitespace-nowrap">
                     <i class="fa-regular fa-bell"></i>
-                    <span>Đang đăng ký</span>
+                    <span data-i18n="pub.tab_subscribed">Đang đăng ký</span>
                     <span id="badge-subscribed" class="bg-substackOrange/20 text-substackOrange px-2 py-0.5 rounded-full text-xs">0</span>
                 </button>
                 <button type="button" id="tabBtn-mine" onclick="switchPubTab('mine')" class="pb-3 text-gray-400 hover:text-white flex items-center space-x-2 whitespace-nowrap">
                     <i class="fa-solid fa-pen-nib"></i>
-                    <span>Kênh của tôi</span>
+                    <span data-i18n="pub.tab_mine">Kênh của tôi</span>
                     <span id="badge-mine" class="bg-darkBg px-2 py-0.5 rounded-full text-xs text-gray-400">0</span>
                 </button>
             </div>
 
-            <!-- Search -->
-            <div class="flex justify-end">
-                <input type="text" id="pubSearchInput" oninput="renderPublications()" placeholder="Tìm theo tên kênh hoặc slug..." class="bg-sidebarBg border border-borderDark rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-substackOrange w-full sm:w-72">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div id="pubCategoryChips" class="flex items-center gap-2 overflow-x-auto pb-1 text-xs"></div>
+                <input type="text" id="pubSearchInput" oninput="renderPublications()" placeholder="Tìm theo tên kênh, lĩnh vực hoặc slug..." data-i18n-placeholder="pub.search_placeholder" class="bg-sidebarBg border border-borderDark rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-substackOrange w-full sm:w-72 flex-shrink-0">
             </div>
 
-            <!-- List -->
             <div id="publicationsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </main>
     </div>
 
-    <!-- Modal Tạo / Sửa Publication -->
     <div id="publicationModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
                 <h3 id="pubModalTitle" class="text-sm font-bold text-white flex items-center gap-2">
                     <i class="fa-solid fa-layer-group text-substackOrange"></i>
-                    <span>Tạo kênh xuất bản mới</span>
+                    <span data-i18n="pub.modal_create_title">Tạo kênh xuất bản mới</span>
                 </h3>
                 <button type="button" onclick="closePublicationModal()" class="text-gray-400 hover:text-white">
                     <i class="fa-solid fa-xmark"></i>
@@ -92,42 +88,47 @@
 
             <form onsubmit="submitPublication(event)" class="space-y-3 text-xs">
                 <input type="hidden" id="pubEditId">
-                <div>
-                    <label class="block text-gray-400 mb-1">Tên kênh (name) *</label>
-                    <input type="text" id="pubName" required oninput="autoFillSlug(this.value)" placeholder="VD: Góc Kỹ Thuật Backend" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-gray-400 mb-1" data-i18n="pub.field_name">Tên kênh (name) *</label>
+                        <input type="text" id="pubName" required oninput="autoFillSlug(this.value)" placeholder="VD: Góc Kỹ Thuật Backend" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 mb-1">Lĩnh vực chính</label>
+                        <select id="pubCategory" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></select>
+                    </div>
                 </div>
                 <div>
-                    <label class="block text-gray-400 mb-1">Slug *</label>
+                    <label class="block text-gray-400 mb-1" data-i18n="pub.field_slug">Slug *</label>
                     <input type="text" id="pubSlug" required placeholder="VD: goc-ky-thuat-backend" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                 </div>
                 <div>
-                    <label class="block text-gray-400 mb-1">Mô tả (description)</label>
+                    <label class="block text-gray-400 mb-1" data-i18n="pub.field_desc">Mô tả (description)</label>
                     <textarea id="pubDescription" rows="3" placeholder="Giới thiệu ngắn về nội dung kênh..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></textarea>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-gray-400 mb-1">Logo URL</label>
+                        <label class="block text-gray-400 mb-1" data-i18n="pub.field_logo">Logo URL</label>
                         <input type="url" id="pubLogoUrl" placeholder="https://..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                     </div>
                     <div>
-                        <label class="block text-gray-400 mb-1">Cover URL</label>
+                        <label class="block text-gray-400 mb-1" data-i18n="pub.field_cover">Cover URL</label>
                         <input type="url" id="pubCoverUrl" placeholder="https://..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                     </div>
                 </div>
 
                 <div class="flex justify-end gap-2 pt-3 border-t border-borderDark">
-                    <button type="button" onclick="closePublicationModal()" class="px-4 py-2 rounded-xl bg-cardBg border border-borderDark text-gray-300">Hủy</button>
-                    <button type="submit" class="px-5 py-2 rounded-xl bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold">Lưu kênh</button>
+                    <button type="button" onclick="closePublicationModal()" class="px-4 py-2 rounded-xl bg-cardBg border border-borderDark text-gray-300" data-i18n="common.cancel">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-substackOrange hover:bg-substackOrangeHover text-white font-semibold" data-i18n="pub.save_btn">Lưu kênh</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Modal Xem chi tiết kênh & danh sách bài viết -->
     <div id="pubDetailModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderDark">
-                <h3 id="pubDetailTitle" class="text-sm font-bold text-white truncate">Chi tiết kênh</h3>
+                <h3 id="pubDetailTitle" class="text-sm font-bold text-white truncate" data-i18n="pub.detail_title">Chi tiết kênh</h3>
                 <button type="button" onclick="closePubDetailModal()" class="text-gray-400 hover:text-white">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
@@ -144,9 +145,25 @@
 
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
+        const PUB_META_KEY = 'publication_category_meta_v1';
+        const CATEGORIES = [
+            { slug: 'cong-nghe-phan-mem', name: 'Công nghệ & Phần mềm' },
+            { slug: 'tri-tue-nhan-tao', name: 'Trí tuệ nhân tạo (AI)' },
+            { slug: 'kinh-doanh-startup', name: 'Kinh doanh & Startup' },
+            { slug: 'tai-chinh-ca-nhan', name: 'Tài chính cá nhân' },
+            { slug: 'thiet-ke-ui-ux', name: 'Thiết kế UI/UX' },
+            { slug: 'van-hoa-doi-song', name: 'Văn hóa & Đời sống' }
+        ];
+
         let activeTab = 'all';
+        let activeCategoryFilter = 'all';
         let publications = [];
         let subscribedIds = new Set();
+        let activeDetailPubId = null;
+
+        function tr(key, params, fallback) {
+            return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
 
         function toSlug(str) {
             return String(str || '')
@@ -158,8 +175,7 @@
         }
 
         function autoFillSlug(name) {
-            const editId = document.getElementById('pubEditId').value;
-            if (!editId) {
+            if (!document.getElementById('pubEditId').value) {
                 document.getElementById('pubSlug').value = toSlug(name);
             }
         }
@@ -177,6 +193,63 @@
             return headers;
         }
 
+        function readCategoryMeta() {
+            try { return JSON.parse(localStorage.getItem(PUB_META_KEY) || '{}') || {}; }
+            catch (_) { return {}; }
+        }
+
+        function saveCategoryMeta(pubId, slug) {
+            if (!pubId || !slug) return;
+            const meta = readCategoryMeta();
+            meta[String(pubId)] = slug;
+            localStorage.setItem(PUB_META_KEY, JSON.stringify(meta));
+        }
+
+        function inferCategorySlug(pub) {
+            const meta = readCategoryMeta();
+            const saved = pub.category_slug || pub.category?.slug || meta[String(pub.id)];
+            if (saved && CATEGORIES.some(c => c.slug === saved)) return saved;
+
+            const text = `${pub.name || ''} ${pub.description || ''}`.toLowerCase();
+            if (/ai|llm|agent|model|machine learning|trí tuệ/.test(text)) return 'tri-tue-nhan-tao';
+            if (/startup|doanh nghiệp|kinh doanh|product|growth/.test(text)) return 'kinh-doanh-startup';
+            if (/tài chính|đầu tư|chứng khoán|ngân sách/.test(text)) return 'tai-chinh-ca-nhan';
+            if (/ui|ux|design|figma|thiết kế/.test(text)) return 'thiet-ke-ui-ux';
+            if (/văn hóa|đời sống|sách|du lịch|lifestyle/.test(text)) return 'van-hoa-doi-song';
+            return 'cong-nghe-phan-mem';
+        }
+
+        function getCategoryName(slug) {
+            return CATEGORIES.find(c => c.slug === slug)?.name || 'Công nghệ & Phần mềm';
+        }
+
+        function renderCategorySelect(selectedSlug = 'cong-nghe-phan-mem') {
+            const sel = document.getElementById('pubCategory');
+            if (!sel) return;
+            sel.innerHTML = CATEGORIES.map(c =>
+                `<option value="${c.slug}" ${c.slug === selectedSlug ? 'selected' : ''}>${Layout.escapeHtml(c.name)}</option>`
+            ).join('');
+        }
+
+        function renderCategoryChips() {
+            const wrap = document.getElementById('pubCategoryChips');
+            if (!wrap) return;
+            const allItems = [{ slug: 'all', name: 'Tất cả lĩnh vực' }, ...CATEGORIES];
+            wrap.innerHTML = allItems.map(item => {
+                const active = activeCategoryFilter === item.slug;
+                const cls = active
+                    ? 'bg-substackOrange text-white border-substackOrange'
+                    : 'bg-sidebarBg text-gray-300 border-borderDark hover:border-substackOrange';
+                return `<button type="button" onclick="selectCategoryFilter('${item.slug}')" class="px-3 py-1.5 rounded-full border font-semibold whitespace-nowrap transition ${cls}">${Layout.escapeHtml(item.name)}</button>`;
+            }).join('');
+        }
+
+        function selectCategoryFilter(slug) {
+            activeCategoryFilter = slug;
+            renderCategoryChips();
+            renderPublications();
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             const init = async () => {
                 if (window.Layout && typeof Layout.syncSession === 'function') {
@@ -185,14 +258,22 @@
                 Layout.renderHeader('appHeader');
                 Layout.renderSidebar('publications', 'appSidebar');
                 Layout.renderBottomNav('publications', 'appBottomNav');
+                renderCategoryChips();
+                renderCategorySelect();
                 await loadPublications();
+
+                const refreshOnLangChange = () => {
+                    Layout.renderHeader('appHeader');
+                    Layout.renderSidebar('publications', 'appSidebar');
+                    Layout.renderBottomNav('publications', 'appBottomNav');
+                    renderPublications();
+                };
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
             };
 
-            if (window.I18n && typeof I18n.ready === 'function') {
-                I18n.ready(init);
-            } else {
-                init();
-            }
+            if (window.I18n && typeof I18n.ready === 'function') I18n.ready(init);
+            else init();
         });
 
         function getFallbackPublications() {
@@ -202,22 +283,22 @@
                 {
                     id: '1',
                     owner_id: '1',
-                    name: 'Backend & Kiến trúc Hệ thống',
+                    name: 'Backend & System Architecture',
                     slug: 'backend-architecture',
-                    description: 'Chia sẻ về NestJS, MySQL, tối ưu truy vấn và triển khai thực tế.',
+                    category_slug: 'cong-nghe-phan-mem',
+                    description: 'Notes on NestJS, MySQL, query optimization, and production deployments.',
                     logo_url: 'https://i.pravatar.cc/120?img=33',
-                    cover_url: '',
                     subscribers_count: 12,
                     posts_count: 5
                 },
                 {
                     id: '2',
                     owner_id: '2',
-                    name: 'Ghi chép Song ngữ',
+                    name: 'Bilingual Notes',
                     slug: 'bilingual-notes',
-                    description: 'Bài viết chọn lọc song ngữ Việt - Anh về công nghệ và đời sống.',
+                    category_slug: 'van-hoa-doi-song',
+                    description: 'Curated Vietnamese-English essays on tech and everyday life.',
                     logo_url: 'https://i.pravatar.cc/120?img=47',
-                    cover_url: '',
                     subscribers_count: 8,
                     posts_count: 3
                 }
@@ -235,15 +316,13 @@
                 const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
                 if (res.ok && list.length > 0) {
                     publications = list;
-                    subscribedIds = new Set(
-                        list.filter(p => Boolean(p.is_subscribed)).map(p => String(p.id))
-                    );
+                    subscribedIds = new Set(list.filter(p => Boolean(p.is_subscribed)).map(p => String(p.id)));
                     await syncMySubscriptionsFallback();
                     renderPublications();
                     return;
                 }
             } catch (err) {
-                console.warn('Fallback sang dữ liệu kênh xuất bản cục bộ:', err);
+                console.warn('Publications API fallback:', err);
             }
 
             publications = getFallbackPublications();
@@ -264,9 +343,7 @@
                 if (!res.ok) return;
                 const json = await res.json().catch(() => null);
                 const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
-                if (list.length > 0) {
-                    subscribedIds = new Set(list.map(s => String(s.publication_id ?? s.id)));
-                }
+                if (list.length > 0) subscribedIds = new Set(list.map(s => String(s.publication_id ?? s.id)));
             } catch (_) {}
         }
 
@@ -287,35 +364,41 @@
             const kw = (document.getElementById('pubSearchInput').value || '').trim().toLowerCase();
             const me = getCurrentUser();
 
-            const allCount = publications.length;
+            const others = me ? publications.filter(p => String(p.owner_id) !== String(me.id)) : publications;
+            const explorePool = others.length > 0 ? others : publications;
             const subCount = publications.filter(p => subscribedIds.has(String(p.id))).length;
             const mineCount = me ? publications.filter(p => String(p.owner_id) === String(me.id)).length : 0;
 
-            document.getElementById('badge-all').textContent = allCount;
+            document.getElementById('badge-all').textContent = explorePool.length;
             document.getElementById('badge-subscribed').textContent = subCount;
             document.getElementById('badge-mine').textContent = mineCount;
 
-            let filtered = publications;
-            if (activeTab === 'subscribed') {
-                filtered = filtered.filter(p => subscribedIds.has(String(p.id)));
-            } else if (activeTab === 'mine') {
-                filtered = me ? filtered.filter(p => String(p.owner_id) === String(me.id)) : [];
+            let filtered = activeTab === 'subscribed'
+                ? publications.filter(p => subscribedIds.has(String(p.id)))
+                : activeTab === 'mine'
+                    ? (me ? publications.filter(p => String(p.owner_id) === String(me.id)) : [])
+                    : explorePool;
+
+            if (activeCategoryFilter !== 'all') {
+                filtered = filtered.filter(p => inferCategorySlug(p) === activeCategoryFilter);
             }
 
             if (kw) {
-                filtered = filtered.filter(p =>
-                    String(p.name || '').toLowerCase().includes(kw) ||
-                    String(p.slug || '').toLowerCase().includes(kw) ||
-                    String(p.description || '').toLowerCase().includes(kw)
-                );
+                filtered = filtered.filter(p => {
+                    const catName = getCategoryName(inferCategorySlug(p)).toLowerCase();
+                    return String(p.name || '').toLowerCase().includes(kw) ||
+                        String(p.slug || '').toLowerCase().includes(kw) ||
+                        String(p.description || '').toLowerCase().includes(kw) ||
+                        catName.includes(kw);
+                });
             }
 
             if (filtered.length === 0) {
                 grid.innerHTML = `
                     <div class="col-span-full bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
                         <i class="fa-solid fa-layer-group text-3xl text-gray-600"></i>
-                        <p class="text-sm font-bold text-white">Chưa có kênh xuất bản nào</p>
-                        <p class="text-xs text-gray-400">Hãy thử đổi tab, từ khóa tìm kiếm hoặc tạo kênh mới.</p>
+                        <p class="text-sm font-bold text-white">${Layout.escapeHtml(tr('pub.empty_title', {}, 'Chưa có kênh phù hợp'))}</p>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(tr('pub.empty_desc', {}, 'Thử đổi lĩnh vực, từ khóa hoặc tạo kênh xuất bản mới.'))}</p>
                     </div>
                 `;
                 return;
@@ -324,6 +407,8 @@
             grid.innerHTML = filtered.map(pub => {
                 const isSub = subscribedIds.has(String(pub.id));
                 const isOwner = me && String(pub.owner_id) === String(me.id);
+                const catSlug = inferCategorySlug(pub);
+                const catName = getCategoryName(catSlug);
                 const logo = pub.logo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(pub.name || 'P')}`;
                 const subTotal = Number(pub.subscribers_count || 0);
 
@@ -339,28 +424,33 @@
                                     <img src="${Layout.escapeHtml(logo)}" alt="" class="w-11 h-11 rounded-xl object-cover border border-borderDark flex-shrink-0 bg-darkBg">
                                     <div class="min-w-0">
                                         <h3 class="text-sm font-bold text-white group-hover:text-substackOrange transition truncate">${Layout.escapeHtml(pub.name)}</h3>
-                                        <p class="text-[11px] text-gray-400 truncate">/${Layout.escapeHtml(pub.slug)}</p>
+                                        <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                                            <span class="px-2 py-0.5 rounded-md bg-substackOrange/15 border border-substackOrange/30 text-substackOrange text-[10px] font-semibold">${Layout.escapeHtml(catName)}</span>
+                                            <span class="text-[11px] text-gray-400 truncate">/${Layout.escapeHtml(pub.slug)}</span>
+                                        </div>
                                     </div>
                                 </div>
-                                <button type="button" onclick="toggleSubscription('${pub.id}')" class="px-3 py-1.5 rounded-full text-[11px] font-bold transition flex-shrink-0 ${isSub ? 'bg-cardBg border border-borderDark text-gray-200 hover:bg-borderDark' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}">
-                                    <i class="fa-solid ${isSub ? 'fa-check' : 'fa-bell'} mr-1 text-[10px]"></i>
-                                    ${isSub ? 'Đã đăng ký' : 'Đăng ký'}
-                                </button>
+                                ${!isOwner ? `
+                                    <button type="button" onclick="toggleSubscription('${pub.id}')" class="px-3 py-1.5 rounded-full text-[11px] font-bold transition flex-shrink-0 ${isSub ? 'bg-cardBg border border-borderDark text-gray-200 hover:bg-borderDark' : 'bg-substackOrange hover:bg-substackOrangeHover text-white'}">
+                                        <i class="fa-solid ${isSub ? 'fa-check' : 'fa-bell'} mr-1 text-[10px]"></i>
+                                        ${Layout.escapeHtml(isSub ? tr('pub.subscribed', {}, 'Đã đăng ký') : tr('pub.subscribe', {}, 'Đăng ký'))}
+                                    </button>
+                                ` : `<span class="px-2.5 py-1 rounded-full bg-cardBg border border-borderDark text-[10px] text-gray-400 font-semibold flex-shrink-0">Kênh của bạn</span>`}
                             </div>
 
-                            <p class="text-xs text-gray-300 line-clamp-2 flex-1">${Layout.escapeHtml(pub.description || 'Chưa có mô tả cho kênh này.')}</p>
+                            <p class="text-xs text-gray-300 line-clamp-2 flex-1">${Layout.escapeHtml(pub.description || tr('pub.no_desc', {}, 'Chưa có mô tả cho kênh này.'))}</p>
 
                             <div class="pt-3 border-t border-borderDark flex items-center justify-between text-[11px] text-gray-400">
                                 <div class="flex items-center gap-3">
-                                    <span><strong class="text-white">${subTotal}</strong> người đăng ký</span>
+                                    <span><strong class="text-white">${subTotal}</strong> ${Layout.escapeHtml(tr('pub.subscribers_label', {}, 'người theo dõi'))}</span>
                                     <span>•</span>
                                     <button type="button" onclick="openPubDetail('${pub.id}')" class="hover:text-substackOrange transition">
-                                        <strong class="text-white">${Number(pub.posts_count || 0)}</strong> bài viết
+                                        <strong class="text-white">${Number(pub.posts_count || 0)}</strong> ${Layout.escapeHtml(tr('pub.posts_label', {}, 'bài viết'))}
                                     </button>
                                 </div>
                                 ${isOwner ? `
                                     <div class="flex items-center gap-2">
-                                        <button type="button" onclick="openPublicationModal('${pub.id}')" class="text-gray-300 hover:text-substackOrange" title="Chỉnh sửa"><i class="fa-solid fa-pen"></i></button>
+                                        <button type="button" onclick="openPublicationModal('${pub.id}')" class="text-gray-300 hover:text-substackOrange" title="Sửa"><i class="fa-solid fa-pen"></i></button>
                                         <button type="button" onclick="deletePublication('${pub.id}')" class="text-gray-300 hover:text-rose-400" title="Xóa"><i class="fa-solid fa-trash"></i></button>
                                     </div>
                                 ` : ''}
@@ -376,6 +466,7 @@
                 const key = String(pubId);
                 const currentlySub = subscribedIds.has(key);
                 const me = getCurrentUser();
+                const target = publications.find(p => String(p.id) === key);
 
                 try {
                     const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/subscribe`, {
@@ -385,7 +476,6 @@
                         signal: AbortSignal.timeout(4000)
                     });
                     if (res.ok) {
-                        const target = publications.find(p => String(p.id) === key);
                         if (currentlySub) {
                             subscribedIds.delete(key);
                             if (target) target.subscribers_count = Math.max(0, Number(target.subscribers_count || 1) - 1);
@@ -394,12 +484,11 @@
                             if (target) target.subscribers_count = Number(target.subscribers_count || 0) + 1;
                         }
                         renderPublications();
-                        Layout.showToast(currentlySub ? 'Đã hủy đăng ký kênh.' : 'Đã đăng ký kênh thành công!', 'success');
+                        Layout.showToast(currentlySub ? 'Đã hủy đăng ký kênh.' : 'Đã đăng ký kênh!', 'success');
                         return;
                     }
                 } catch (_) {}
 
-                const target = publications.find(p => String(p.id) === key);
                 if (currentlySub) {
                     subscribedIds.delete(key);
                     if (target) target.subscribers_count = Math.max(0, Number(target.subscribers_count || 1) - 1);
@@ -410,7 +499,7 @@
                 localStorage.setItem('demo_subscriptions', JSON.stringify(Array.from(subscribedIds)));
                 localStorage.setItem('demo_publications', JSON.stringify(publications));
                 renderPublications();
-                Layout.showToast(currentlySub ? 'Đã hủy đăng ký kênh (local).' : 'Đã đăng ký kênh (local)!', 'success');
+                Layout.showToast(currentlySub ? 'Đã hủy đăng ký kênh.' : 'Đã đăng ký kênh!', 'success');
             });
         }
 
@@ -423,12 +512,13 @@
                 if (id) {
                     const pub = publications.find(p => String(p.id) === String(id));
                     if (!pub) return;
-                    title.innerHTML = `<i class="fa-solid fa-pen text-substackOrange"></i><span>Chỉnh sửa kênh xuất bản</span>`;
+                    title.innerHTML = `<i class="fa-solid fa-pen text-substackOrange"></i><span>Sửa kênh xuất bản</span>`;
                     document.getElementById('pubName').value = pub.name || '';
                     document.getElementById('pubSlug').value = pub.slug || '';
                     document.getElementById('pubDescription').value = pub.description || '';
                     document.getElementById('pubLogoUrl').value = pub.logo_url || '';
                     document.getElementById('pubCoverUrl').value = pub.cover_url || '';
+                    renderCategorySelect(inferCategorySlug(pub));
                 } else {
                     title.innerHTML = `<i class="fa-solid fa-layer-group text-substackOrange"></i><span>Tạo kênh xuất bản mới</span>`;
                     document.getElementById('pubName').value = '';
@@ -436,6 +526,7 @@
                     document.getElementById('pubDescription').value = '';
                     document.getElementById('pubLogoUrl').value = '';
                     document.getElementById('pubCoverUrl').value = '';
+                    renderCategorySelect('cong-nghe-phan-mem');
                 }
 
                 modal.classList.remove('hidden');
@@ -455,6 +546,7 @@
             if (!me) return;
 
             const editId = document.getElementById('pubEditId').value;
+            const categorySlug = document.getElementById('pubCategory').value || 'cong-nghe-phan-mem';
             const payload = {
                 owner_id: me.id,
                 name: document.getElementById('pubName').value.trim(),
@@ -465,7 +557,7 @@
             };
 
             if (!payload.name || !payload.slug) {
-                Layout.showToast('Vui lòng nhập đầy đủ Tên kênh và Slug.', 'warning');
+                Layout.showToast('Vui lòng nhập tên kênh và slug.', 'warning');
                 return;
             }
 
@@ -479,7 +571,10 @@
                     body: JSON.stringify(payload),
                     signal: AbortSignal.timeout(4000)
                 });
+                const json = await res.json().catch(() => null);
                 if (res.ok) {
+                    const savedId = editId || json?.data?.id || json?.id;
+                    if (savedId) saveCategoryMeta(savedId, categorySlug);
                     closePublicationModal();
                     Layout.showToast(editId ? 'Đã cập nhật kênh.' : 'Đã tạo kênh mới.', 'success');
                     await loadPublications();
@@ -487,26 +582,22 @@
                 }
             } catch (_) {}
 
+            const localId = editId || String(Date.now());
+            saveCategoryMeta(localId, categorySlug);
             if (editId) {
                 const idx = publications.findIndex(p => String(p.id) === String(editId));
-                if (idx >= 0) publications[idx] = { ...publications[idx], ...payload };
+                if (idx >= 0) publications[idx] = { ...publications[idx], ...payload, category_slug: categorySlug };
             } else {
-                publications.unshift({
-                    id: String(Date.now()),
-                    owner_id: String(me.id),
-                    ...payload,
-                    subscribers_count: 0,
-                    posts_count: 0
-                });
+                publications.unshift({ id: localId, owner_id: String(me.id), ...payload, category_slug: categorySlug, subscribers_count: 0, posts_count: 0 });
             }
             localStorage.setItem('demo_publications', JSON.stringify(publications));
             closePublicationModal();
             renderPublications();
-            Layout.showToast(editId ? 'Đã cập nhật kênh (local).' : 'Đã tạo kênh mới (local).', 'success');
+            Layout.showToast(editId ? 'Đã cập nhật kênh.' : 'Đã tạo kênh mới.', 'success');
         }
 
         async function deletePublication(id) {
-            if (!confirm('Bạn có chắc muốn xóa kênh xuất bản này?')) return;
+            if (!confirm('Bạn có chắc muốn xóa kênh này?')) return;
             try {
                 const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(id)}`, {
                     method: 'DELETE',
@@ -514,7 +605,7 @@
                     signal: AbortSignal.timeout(4000)
                 });
                 if (res.ok) {
-                    Layout.showToast('Đã xóa kênh xuất bản.', 'success');
+                    Layout.showToast('Đã xóa kênh.', 'success');
                     await loadPublications();
                     return;
                 }
@@ -525,10 +616,11 @@
             localStorage.setItem('demo_publications', JSON.stringify(publications));
             localStorage.setItem('demo_subscriptions', JSON.stringify(Array.from(subscribedIds)));
             renderPublications();
-            Layout.showToast('Đã xóa kênh xuất bản (local).', 'success');
+            Layout.showToast('Đã xóa kênh.', 'success');
         }
 
         async function openPubDetail(pubId) {
+            activeDetailPubId = pubId;
             const modal = document.getElementById('pubDetailModal');
             const titleEl = document.getElementById('pubDetailTitle');
             const bodyEl = document.getElementById('pubDetailBody');
@@ -536,7 +628,7 @@
 
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            bodyEl.innerHTML = '<div class="py-8 text-center text-gray-400">Đang tải bài viết trong kênh...</div>';
+            bodyEl.innerHTML = `<div class="py-8 text-center text-gray-400">Đang tải bài viết của kênh...</div>`;
 
             try {
                 const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/posts`, {
@@ -545,9 +637,10 @@
                     signal: AbortSignal.timeout(4000)
                 });
                 const json = await res.json().catch(() => null);
-                if (!res.ok || !json?.data) throw new Error('Không tải được dữ liệu kênh.');
+                if (!res.ok || !json?.data) throw new Error('Failed to load publication');
 
                 const { publication: pub, posts } = json.data;
+                const catName = getCategoryName(inferCategorySlug(pub));
                 titleEl.textContent = pub.name;
                 const logo = pub.logo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(pub.name || 'P')}`;
 
@@ -558,8 +651,11 @@
                             <img src="${Layout.escapeHtml(logo)}" class="w-12 h-12 rounded-xl object-cover border border-borderDark bg-darkBg">
                             <div class="min-w-0">
                                 <h4 class="text-base font-bold text-white truncate">${Layout.escapeHtml(pub.name)}</h4>
-                                <p class="text-[11px] text-gray-400">/${Layout.escapeHtml(pub.slug)} • Chủ kênh: <span class="text-gray-200">${Layout.escapeHtml(pub.owner_name || 'Tác giả')}</span></p>
-                                <p class="text-[11px] text-gray-400 mt-0.5"><strong class="text-white">${pub.subscribers_count}</strong> người đăng ký • <strong class="text-white">${posts.length}</strong> bài viết</p>
+                                <p class="text-[11px] text-gray-400">
+                                    <span class="text-substackOrange font-semibold">${Layout.escapeHtml(catName)}</span>
+                                    • /${Layout.escapeHtml(pub.slug)} • Chủ kênh: <span class="text-gray-200">${Layout.escapeHtml(pub.owner_name || 'Tác giả')}</span>
+                                </p>
+                                <p class="text-[11px] text-gray-400 mt-0.5"><strong class="text-white">${pub.subscribers_count}</strong> người theo dõi • <strong class="text-white">${posts.length}</strong> bài viết</p>
                             </div>
                         </div>
                     </div>
@@ -567,7 +663,7 @@
                     <div class="space-y-2.5">
                         <h5 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Bài viết đã xuất bản</h5>
                         ${posts.length === 0
-                            ? `<div class="bg-darkBg border border-borderDark rounded-xl p-6 text-center text-gray-500">Kênh này chưa có bài viết nào được xuất bản.</div>`
+                            ? `<div class="bg-darkBg border border-borderDark rounded-xl p-6 text-center text-gray-500">Kênh này chưa có bài viết đã xuất bản.</div>`
                             : posts.map(p => `
                                 <a href="post-detail.html?id=${encodeURIComponent(p.id)}" class="flex items-center gap-3 p-3 rounded-xl bg-darkBg border border-borderDark hover:border-substackOrange transition">
                                     ${p.thumbnail_url ? `<img src="${Layout.escapeHtml(p.thumbnail_url)}" class="w-16 h-12 rounded-lg object-cover flex-shrink-0">` : `<div class="w-16 h-12 rounded-lg bg-cardBg flex items-center justify-center text-gray-500 flex-shrink-0"><i class="fa-regular fa-newspaper"></i></div>`}
@@ -581,12 +677,13 @@
                         }
                     </div>
                 `;
-            } catch (err) {
-                bodyEl.innerHTML = `<div class="py-8 text-center text-rose-400">Không tải được danh sách bài viết của kênh này.</div>`;
+            } catch (_) {
+                bodyEl.innerHTML = `<div class="py-8 text-center text-rose-400">Không tải được danh sách bài viết của kênh.</div>`;
             }
         }
 
         function closePubDetailModal() {
+            activeDetailPubId = null;
             const modal = document.getElementById('pubDetailModal');
             if (!modal) return;
             modal.classList.add('hidden');

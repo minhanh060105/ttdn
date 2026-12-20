@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Duyệt bài viết | Admin Substack</title>
-    <!-- Tailwind CSS CDN -->
+    <title data-i18n="admin.review_page_title">Duyệt bài viết | Admin Substack</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,24 +27,19 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
     <div class="flex flex-1 w-full">
-        <!-- Sidebar Admin -->
         <aside id="adminSidebar"></aside>
 
-        <!-- Main content -->
         <main class="flex-1 px-4 sm:px-8 py-6 max-w-6xl w-full space-y-6">
-
-            <!-- Tiêu đề trang & Huy hiệu đếm số bài chờ duyệt -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-borderDark pb-4">
                 <div>
                     <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
                         <i class="fa-solid fa-list-check text-rose-500"></i>
-                        <span>Hàng đợi kiểm duyệt bài viết</span>
+                        <span data-i18n="admin.review_heading">Hàng đợi kiểm duyệt bài viết</span>
                     </h1>
-                    <p class="text-xs text-gray-400 mt-1">Đánh giá cấu trúc nội dung, hình ảnh và định dạng HTML từ cơ sở dữ liệu MySQL trước khi phê duyệt xuất bản ra cộng đồng.</p>
+                    <p class="text-xs text-gray-400 mt-1" data-i18n="admin.review_heading_desc">Đánh giá cấu trúc nội dung, hình ảnh và định dạng HTML từ cơ sở dữ liệu MySQL trước khi phê duyệt xuất bản ra cộng đồng.</p>
                 </div>
 
                 <div class="flex items-center space-x-2">
@@ -55,79 +49,68 @@
                 </div>
             </div>
 
-            <!-- Danh sách hàng đợi bài viết (Render qua JS) -->
             <div id="reviewQueueList" class="space-y-6"></div>
 
-            <!-- Phân trang chuẩn cho màn Duyệt Bài -->
             <div id="paginationBar" class="pt-6 border-t border-borderDark flex items-center justify-between text-xs text-gray-400">
-                <button id="prevPageBtn" onclick="changePage(-1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5">
+                <button type="button" id="prevPageBtn" onclick="changePage(-1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5">
                     <i class="fa-solid fa-arrow-left"></i>
-                    <span>Trang trước</span>
+                    <span data-i18n="common.prev_page">Trang trước</span>
                 </button>
                 <span id="pageInfoText" class="font-medium">Trang 1 / 1</span>
-                <button id="nextPageBtn" onclick="changePage(1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5">
-                    <span>Trang sau</span>
+                <button type="button" id="nextPageBtn" onclick="changePage(1)" class="px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:bg-borderDark text-white transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5">
+                    <span data-i18n="common.next_page">Trang sau</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </div>
-
         </main>
     </div>
 
-    <!-- MODAL XEM CHI TIẾT TOÀN MÀN HÌNH (Full Article Preview Modal) -->
     <div id="fullPreviewModal" class="fixed inset-0 bg-black/85 z-50 hidden flex items-center justify-center p-3 sm:p-6 backdrop-blur-md">
         <div class="bg-sidebarBg border border-borderDark rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <!-- Modal Header -->
             <div class="flex items-center justify-between p-4 sm:p-5 border-b border-borderDark">
                 <div class="flex items-center space-x-2 text-substackOrange text-sm font-bold">
                     <i class="fa-regular fa-eye"></i>
-                    <span>Xem trước giao diện người đọc</span>
+                    <span data-i18n="admin.review_preview_title">Xem trước giao diện người đọc</span>
                 </div>
                 <button type="button" onclick="closeFullPreviewModal()" class="text-gray-400 hover:text-white p-1 text-lg">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
-
-            <!-- Modal Content (Render HTML trực tiếp) -->
             <div id="fullPreviewBody" class="p-6 sm:p-8 overflow-y-auto space-y-6"></div>
-
-            <!-- Modal Footer -->
             <div class="p-4 border-t border-borderDark flex items-center justify-end space-x-3 bg-darkBg/50">
-                <button type="button" onclick="closeFullPreviewModal()" class="px-4 py-2 bg-cardBg hover:bg-borderDark text-gray-300 text-xs font-semibold rounded-xl border border-borderDark transition">Đóng</button>
-                <button type="button" id="modalApproveBtn" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow transition">Phê duyệt ngay</button>
+                <button type="button" onclick="closeFullPreviewModal()" class="px-4 py-2 bg-cardBg hover:bg-borderDark text-gray-300 text-xs font-semibold rounded-xl border border-borderDark transition" data-i18n="common.close">Đóng</button>
+                <button type="button" id="modalApproveBtn" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow transition" data-i18n="admin.review_approve_now">Phê duyệt ngay</button>
             </div>
         </div>
     </div>
 
-    <!-- MODAL TỪ CHỐI BÀI VIẾT (Bắt buộc nhập lý do) -->
     <div id="rejectModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md p-6 relative shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
                 <div class="flex items-center space-x-2 text-rose-400">
                     <i class="fa-solid fa-ban"></i>
-                    <h3 class="font-bold text-white text-base">Từ chối phê duyệt bài viết</h3>
+                    <h3 class="font-bold text-white text-base" data-i18n="admin.review_reject_title">Từ chối phê duyệt bài viết</h3>
                 </div>
                 <button type="button" onclick="closeRejectModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
-            <p class="text-xs text-gray-300 leading-relaxed">
+            <p class="text-xs text-gray-300 leading-relaxed" data-i18n="admin.review_reject_desc">
                 Lý do từ chối sẽ hiển thị trực tiếp trong mục "Bài viết của tôi" để tác giả biết hướng chỉnh sửa:
             </p>
 
             <div>
-                <label class="block text-xs font-bold text-gray-300 mb-1.5">Lý do từ chối (bắt buộc) *</label>
-                <textarea id="rejectReasonInput" rows="4" placeholder="Ví dụ: Bài viết chứa nội dung quảng cáo chưa qua kiểm định, tiêu đề giật gân hoặc hình ảnh vi phạm bản quyền..." class="w-full bg-darkBg border border-borderDark rounded-xl p-3 text-xs text-white focus:outline-none focus:border-rose-500"></textarea>
-                <p id="rejectErrorMsg" class="hidden text-[11px] text-rose-400 mt-1 font-semibold">Vui lòng nhập lý do từ chối để hỗ trợ tác giả.</p>
+                <label class="block text-xs font-bold text-gray-300 mb-1.5" for="rejectReasonInput" data-i18n="admin.review_reject_label">Lý do từ chối (bắt buộc) *</label>
+                <textarea id="rejectReasonInput" rows="4" placeholder="Ví dụ: Bài viết chứa nội dung quảng cáo chưa qua kiểm định, tiêu đề giật gân hoặc hình ảnh vi phạm bản quyền..." data-i18n-placeholder="admin.review_reject_placeholder" class="w-full bg-darkBg border border-borderDark rounded-xl p-3 text-xs text-white focus:outline-none focus:border-rose-500"></textarea>
+                <p id="rejectErrorMsg" class="hidden text-[11px] text-rose-400 mt-1 font-semibold" data-i18n="admin.review_reject_error">Vui lòng nhập lý do từ chối để hỗ trợ tác giả.</p>
             </div>
 
             <div class="flex justify-end space-x-2 pt-2 border-t border-borderDark">
-                <button type="button" onclick="closeRejectModal()" class="px-4 py-2 bg-cardBg text-gray-300 text-xs rounded-xl hover:bg-borderDark">Hủy</button>
-                <button type="button" onclick="confirmRejectPost()" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow">Xác nhận từ chối</button>
+                <button type="button" onclick="closeRejectModal()" class="px-4 py-2 bg-cardBg text-gray-300 text-xs rounded-xl hover:bg-borderDark" data-i18n="common.cancel">Hủy</button>
+                <button type="button" onclick="confirmRejectPost()" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow" data-i18n="admin.review_reject_confirm">Xác nhận từ chối</button>
             </div>
         </div>
     </div>
 
-    <!-- Script & Mock Data -->
     <script src="../../assets/js/mock-data.js"></script>
     <script src="../../assets/js/i18n.js"></script>
     <script src="../../assets/js/layout.js"></script>
@@ -141,6 +124,10 @@
         let pendingQueueList = [];
         let loadedFromApi = false;
 
+        function tr(key, params, fallback) {
+            return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             const initPage = async () => {
                 if (window.Layout && typeof window.Layout.syncSession === 'function') {
@@ -151,9 +138,15 @@
 
                 fetchAndRenderQueue();
 
-                window.addEventListener('demoStateChanged', () => {
-                    fetchAndRenderQueue();
-                });
+                const refreshOnLangChange = () => {
+                    Layout.renderHeader('appHeader');
+                    Layout.renderAdminSidebar('review', 'adminSidebar');
+                    renderQueueUI();
+                };
+
+                window.addEventListener('demoStateChanged', () => fetchAndRenderQueue());
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
             };
 
             if (window.I18n && typeof window.I18n.ready === 'function') {
@@ -175,10 +168,8 @@
             return headers;
         }
 
-        // ƯU TIÊN LẤY BÀI PENDING TỪ MYSQL (/api/posts/admin/review?status=pending)
         async function fetchAndRenderQueue() {
             const container = document.getElementById('reviewQueueList');
-            const paginationBar = document.getElementById('paginationBar');
             loadedFromApi = false;
 
             container.innerHTML = Array(2).fill(0).map(() => `
@@ -210,8 +201,8 @@
                     return;
                 }
             } catch (err) {
-                console.warn('API /api/posts/admin/review lỗi, fallback MockData:', err);
-                Layout.showToast(err?.message || 'Không tải được hàng đợi từ MySQL, đang dùng dữ liệu tạm.', 'warning');
+                console.warn('API /api/posts/admin/review fallback:', err);
+                Layout.showToast(err?.message || tr('admin.review_fallback_toast'), 'warning');
             }
 
             pendingQueueList = (MockData.posts || []).filter(p => p.status === 'pending' && !p.deleted_at);
@@ -229,15 +220,15 @@
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
-                        <h3 class="text-sm font-bold text-white">Lỗi tải dữ liệu hàng đợi kiểm duyệt</h3>
-                        <button onclick="fetchAndRenderQueue()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">Thử lại</button>
+                        <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(tr('admin.review_load_error'))}</h3>
+                        <button type="button" onclick="fetchAndRenderQueue()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(tr('common.retry'))}</button>
                     </div>
                 `;
                 return;
             }
 
-            let pendingPosts = state === 'empty' ? [] : [...pendingQueueList];
-            badge.textContent = `Đang chờ duyệt: ${pendingPosts.length} bài`;
+            const pendingPosts = state === 'empty' ? [] : [...pendingQueueList];
+            badge.textContent = tr('admin.review_pending_badge', { count: pendingPosts.length });
 
             if (pendingPosts.length === 0) {
                 paginationBar.classList.add('hidden');
@@ -246,8 +237,8 @@
                         <div class="w-14 h-14 bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto text-2xl">
                             <i class="fa-solid fa-circle-check"></i>
                         </div>
-                        <h3 class="text-base font-bold text-white">Tuyệt vời! Không còn bài viết nào đang chờ duyệt</h3>
-                        <p class="text-xs text-gray-400 max-w-sm mx-auto">Tất cả các bài viết gửi lên từ tác giả đã được phê duyệt hoặc xử lý xong.</p>
+                        <h3 class="text-base font-bold text-white">${Layout.escapeHtml(tr('admin.review_empty_title'))}</h3>
+                        <p class="text-xs text-gray-400 max-w-sm mx-auto">${Layout.escapeHtml(tr('admin.review_empty_desc'))}</p>
                     </div>
                 `;
                 return;
@@ -262,7 +253,7 @@
 
             if (totalPages > 1) {
                 paginationBar.classList.remove('hidden');
-                document.getElementById('pageInfoText').textContent = `Trang ${currentPage} / ${totalPages}`;
+                document.getElementById('pageInfoText').textContent = tr('common.page_info', { page: currentPage, total: totalPages });
                 document.getElementById('prevPageBtn').disabled = currentPage === 1;
                 document.getElementById('nextPageBtn').disabled = currentPage === totalPages;
             } else {
@@ -271,7 +262,7 @@
 
             container.innerHTML = paginatedPosts.map(post => {
                 const author = post.author || (MockData.users || []).find(u => String(u.id) === String(post.author_id)) || {
-                    display_name: `Blogger #${post.author_id || ''}`,
+                    display_name: tr('admin.review_default_author', { id: post.author_id || '' }),
                     handle: 'author',
                     avatar_url: 'https://i.pravatar.cc/150'
                 };
@@ -283,32 +274,32 @@
                     <article class="bg-sidebarBg border border-borderDark rounded-2xl p-5 sm:p-6 shadow-sm space-y-5" id="pending-post-${post.id}">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-borderDark pb-4">
                             <div class="flex items-center space-x-3">
-                                <img src="${Layout.escapeHtml(author.avatar_url || 'https://i.pravatar.cc/150')}" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-borderDark">
+                                <img src="${Layout.escapeHtml(author.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(tr('admin.avatar_alt'))}" class="w-10 h-10 rounded-full object-cover border border-borderDark">
                                 <div>
                                     <div class="flex items-center space-x-2">
                                         <span class="font-bold text-sm text-white">${Layout.escapeHtml(author.display_name)}</span>
                                         <span class="text-xs text-gray-400">@${Layout.escapeHtml(author.handle)}</span>
                                     </div>
                                     <div class="text-[11px] text-gray-500 flex items-center space-x-2 mt-0.5">
-                                        <span>Gửi lúc: ${Layout.formatDate(post.created_at)}</span>
+                                        <span>${Layout.escapeHtml(tr('admin.review_sent_at', { date: Layout.formatDate(post.created_at) }))}</span>
                                         <span>•</span>
-                                        <span class="text-substackOrange font-medium">Ngôn ngữ: ${Layout.escapeHtml(langName)}</span>
+                                        <span class="text-substackOrange font-medium">${Layout.escapeHtml(tr('admin.review_lang_label', { lang: langName }))}</span>
                                     </div>
                                 </div>
                             </div>
 
                             <div class="flex items-center space-x-2">
-                                <button type="button" onclick="openFullPreviewModal('${post.id}')" class="px-3.5 py-2 bg-cardBg hover:bg-borderDark text-gray-200 border border-borderDark rounded-xl text-xs font-semibold transition flex items-center space-x-1.5" title="Mở bản xem trước đầy đủ">
+                                <button type="button" onclick="openFullPreviewModal('${post.id}')" class="px-3.5 py-2 bg-cardBg hover:bg-borderDark text-gray-200 border border-borderDark rounded-xl text-xs font-semibold transition flex items-center space-x-1.5" title="${Layout.escapeHtml(tr('admin.review_fullscreen_title'))}">
                                     <i class="fa-regular fa-window-maximize"></i>
-                                    <span>Toàn màn hình</span>
+                                    <span>${Layout.escapeHtml(tr('admin.review_fullscreen'))}</span>
                                 </button>
                                 <button type="button" onclick="openRejectModal('${post.id}')" class="px-3.5 py-2 bg-cardBg hover:bg-rose-950/60 text-gray-300 hover:text-rose-400 border border-borderDark rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
                                     <i class="fa-solid fa-xmark"></i>
-                                    <span>Từ chối</span>
+                                    <span>${Layout.escapeHtml(tr('admin.review_reject'))}</span>
                                 </button>
                                 <button type="button" onclick="approvePost('${post.id}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow transition flex items-center space-x-1.5">
                                     <i class="fa-solid fa-check"></i>
-                                    <span>Phê duyệt xuất bản</span>
+                                    <span>${Layout.escapeHtml(tr('admin.review_approve'))}</span>
                                 </button>
                             </div>
                         </div>
@@ -343,7 +334,7 @@
             const post = pendingQueueList.find(p => String(p.id) === String(postId));
             if (!post) return;
 
-            const author = post.author || (MockData.users || []).find(u => String(u.id) === String(post.author_id)) || { display_name: 'Tác giả', handle: 'author' };
+            const author = post.author || (MockData.users || []).find(u => String(u.id) === String(post.author_id)) || { display_name: tr('common.author'), handle: 'author' };
             const coverUrl = post.thumbnail_url ?? post.cover_image ?? '';
             const bodyHtml = post.content ?? post.content_html ?? '';
             const container = document.getElementById('fullPreviewBody');
@@ -352,9 +343,9 @@
                 <div class="space-y-4">
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-white leading-tight">${Layout.escapeHtml(post.title || post.slug || '')}</h1>
                     <div class="flex items-center space-x-3 text-xs text-gray-400 border-b border-borderDark pb-4">
-                        <span>Tác giả: <strong class="text-white">${Layout.escapeHtml(author.display_name)}</strong> (@${Layout.escapeHtml(author.handle)})</span>
+                        <span>${Layout.escapeHtml(tr('admin.review_author_label'))}: <strong class="text-white">${Layout.escapeHtml(author.display_name)}</strong> (@${Layout.escapeHtml(author.handle)})</span>
                         <span>•</span>
-                        <span>Ngày tạo: ${Layout.formatDate(post.created_at)}</span>
+                        <span>${Layout.escapeHtml(tr('admin.review_created_at', { date: Layout.formatDate(post.created_at) }))}</span>
                     </div>
 
                     ${coverUrl ? `
@@ -381,7 +372,6 @@
             document.getElementById('fullPreviewModal').classList.add('hidden');
         }
 
-        // DUYỆT BÀI VÀ CẬP NHẬT THẲNG VÀO MYSQL (PATCH /api/posts/:id/approve)
         async function approvePost(postId) {
             try {
                 const result = window.PostsApi && typeof window.PostsApi.approvePost === 'function'
@@ -396,11 +386,11 @@
                         return data;
                     })();
 
-                Layout.showToast(result?.message || 'Đã phê duyệt và xuất bản bài viết lên MySQL!', 'success');
+                Layout.showToast(result?.message || tr('admin.review_approve_success'), 'success');
                 pendingQueueList = pendingQueueList.filter(p => String(p.id) !== String(postId));
                 renderQueueUI();
             } catch (err) {
-                Layout.showToast(err?.message || 'Lỗi phê duyệt bài viết.', 'error');
+                Layout.showToast(err?.message || tr('admin.review_approve_error'), 'error');
                 if (!loadedFromApi) {
                     pendingQueueList = pendingQueueList.filter(p => String(p.id) !== String(postId));
                     renderQueueUI();
@@ -420,7 +410,6 @@
             reviewingPostId = null;
         }
 
-        // TỪ CHỐI BÀI VÀ LƯU LÝ DO VÀO MYSQL (PATCH /api/posts/:id/reject)
         async function confirmRejectPost() {
             const reason = document.getElementById('rejectReasonInput').value.trim();
             if (!reason) {
@@ -445,11 +434,11 @@
                     })();
 
                 closeRejectModal();
-                Layout.showToast(result?.message || 'Đã từ chối bài viết kèm lý do gửi cho tác giả.', 'info');
+                Layout.showToast(result?.message || tr('admin.review_reject_success'), 'info');
                 pendingQueueList = pendingQueueList.filter(p => String(p.id) !== String(targetId));
                 renderQueueUI();
             } catch (err) {
-                Layout.showToast(err?.message || 'Lỗi từ chối bài viết.', 'error');
+                Layout.showToast(err?.message || tr('admin.review_reject_failed'), 'error');
             }
         }
     </script>

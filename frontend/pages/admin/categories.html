@@ -36,10 +36,10 @@
                         <i class="fa-solid fa-layer-group text-substackOrange"></i>
                         <span data-i18n="admin.cats_heading">Quản lý danh mục bài viết</span>
                     </h1>
-                    <p class="text-xs text-gray-400 mt-1" data-i18n="admin.cats_heading_desc">Phân loại chuyên mục giúp độc giả dễ dàng khám phá bài viết theo lĩnh vực.</p>
+                    <p class="text-xs text-gray-400 mt-1" data-i18n="admin.cats_heading_desc">Dữ liệu đồng bộ trực tiếp từ bảng categories trong MySQL.</p>
                 </div>
                 <div class="flex items-center space-x-2.5">
-                    <button onclick="openCategoryModal('create')" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-2">
+                    <button type="button" onclick="openCategoryModal('create')" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow flex items-center space-x-2">
                         <i class="fa-solid fa-plus"></i>
                         <span data-i18n="admin.cats_add_title">Thêm danh mục mới</span>
                     </button>
@@ -122,58 +122,338 @@
         </div>
     </div>
 
-    <script src="../../assets/js/mock-data.js"></script>
     <script src="../../assets/js/i18n.js"></script>
     <script src="../../assets/js/validators.js"></script>
     <script src="../../assets/js/pagination.js"></script>
     <script src="../../assets/js/layout.js"></script>
     <script>
-        let editingCatId = null, categoryValidator = null, searchQuery = '', statusFilter = 'all', searchDebounceTimer = null;
+        const API_BASE_URL = 'http://localhost:3000/api';
+        let categoriesList = [];
+        let loadErrorMessage = '';
+        let isLoadingCats = false;
+        let editingCatId = null;
+        let categoryValidator = null;
+        let searchQuery = '';
+        let statusFilter = 'all';
+        let searchDebounceTimer = null;
+
+        function tr(key, params, fallback) {
+            return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function buildAuthHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const user = (window.Layout && typeof window.Layout.getCurrentUser === 'function')
+                ? window.Layout.getCurrentUser()
+                : JSON.parse(localStorage.getItem('auth_user') || 'null');
+            if (user?.id != null) headers['x-user-id'] = String(user.id);
+            if (user?.role) headers['x-user-role'] = String(user.role).toLowerCase();
+            return headers;
+        }
+
+        function attachCategoryValidator() {
+            const form = document.getElementById('categoryForm');
+            if (!form || !window.Validators) return;
+            window.Validators.clearAllErrors?.(form);
+            categoryValidator = Validators.attach('#categoryForm', {
+                catNameInput: { required: { message: tr('admin.cats_required_name', {}, 'Vui lòng nhập tên danh mục') }, maxLength: 80 },
+                catSlugInput: { required: { message: tr('admin.cats_required_slug', {}, 'Vui lòng nhập slug') }, maxLength: 80, pattern: { regex: /^[a-z0-9-]+$/, message: tr('admin.cats_invalid_slug', {}, 'Slug chỉ gồm chữ thường, số và dấu gạch ngang') } },
+                catDescInput: { maxLength: 300 }
+            }, { onSubmit: saveCategory });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
-            I18n.ready(() => {
+            I18n.ready(async () => {
+                if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                    await window.Layout.syncSession({ rerender: false });
+                }
                 Layout.renderHeader('appHeader');
                 Layout.renderAdminSidebar('categories', 'adminSidebar');
-                categoryValidator = Validators.attach('#categoryForm', {
-                    catNameInput: { required: { message: I18n.t('admin.cats_required_name') }, maxLength: 80 },
-                    catSlugInput: { required: { message: I18n.t('admin.cats_required_slug') }, maxLength: 80, pattern: { regex: /^[a-z0-9-]+$/, message: I18n.t('admin.cats_invalid_slug') } },
-                    catDescInput: { maxLength: 300 }
-                }, { onSubmit: saveCategory });
+                attachCategoryValidator();
+
                 document.getElementById('catNameInput').addEventListener('input', (e) => {
                     if (!editingCatId) document.getElementById('catSlugInput').value = slugify(e.target.value);
                 });
                 document.getElementById('catSearchInput').addEventListener('input', (e) => {
                     clearTimeout(searchDebounceTimer);
-                    searchDebounceTimer = setTimeout(() => { searchQuery = e.target.value.trim().toLowerCase(); renderCategories(true); }, 250);
+                    searchDebounceTimer = setTimeout(() => {
+                        searchQuery = e.target.value.trim().toLowerCase();
+                        renderCategories(true);
+                    }, 250);
                 });
-                document.getElementById('catStatusFilter').addEventListener('change', (e) => { statusFilter = e.target.value; renderCategories(true); });
-                renderCategories();
+                document.getElementById('catStatusFilter').addEventListener('change', (e) => {
+                    statusFilter = e.target.value;
+                    renderCategories(true);
+                });
+
+                await loadCategoriesFromApi();
+
+                const refreshOnLangChange = () => {
+                    Layout.renderHeader('appHeader');
+                    Layout.renderAdminSidebar('categories', 'adminSidebar');
+                    attachCategoryValidator();
+                    if (!document.getElementById('categoryModal').classList.contains('hidden')) {
+                        document.getElementById('categoryModalTitleText').textContent = editingCatId
+                            ? tr('admin.cats_edit_title', {}, 'Sửa danh mục')
+                            : tr('admin.cats_add_title', {}, 'Thêm danh mục mới');
+                    }
+                    renderCategories(false);
+                };
+
                 window.addEventListener('demoStateChanged', () => renderCategories(false));
+                window.addEventListener('languageChanged', refreshOnLangChange);
+                window.addEventListener('i18n:changed', refreshOnLangChange);
             });
         });
-        function slugify(v) { return (v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim().replace(/[^a-z0-9 -]/g,'').replace(/\s+/g,'-').replace(/-+/g,'-'); }
-        function resetPageInUrl() { const u = new URL(location.href); u.searchParams.delete('page'); u.searchParams.delete('pageSize'); history.replaceState({}, '', u); }
+
+        async function loadCategoriesFromApi() {
+            isLoadingCats = true;
+            loadErrorMessage = '';
+            renderCategories(false);
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/categories`, {
+                    headers: buildAuthHeaders(),
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(4000)
+                });
+                const json = await res.json().catch(() => null);
+                const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : null);
+                if (!res.ok || json?.success === false || !Array.isArray(rows)) {
+                    throw new Error(json?.message || `HTTP ${res.status}`);
+                }
+
+                categoriesList = rows.map(c => ({
+                    id: c.id,
+                    name: c.name || '',
+                    slug: c.slug || '',
+                    description: c.description || '',
+                    is_active: c.is_active === undefined ? true : Boolean(Number(c.is_active)),
+                    post_count: Number(c.post_count ?? c.posts_count ?? 0)
+                }));
+                isLoadingCats = false;
+                renderCategories(false);
+            } catch (err) {
+                console.warn('Không tải được /api/categories:', err);
+                categoriesList = [];
+                loadErrorMessage = err?.message || 'Không thể tải danh mục từ database.';
+                isLoadingCats = false;
+                renderCategories(false);
+            }
+        }
+
+        function slugify(v) {
+            return (v || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/gi, 'd')
+                .toLowerCase()
+                .trim()
+                .replace(/[^a-z0-9 -]/g, '')
+                .replace(/\s+/g, '-')
+                .replace(/-+/g, '-');
+        }
+
+        function resetPageInUrl() {
+            const u = new URL(location.href);
+            u.searchParams.delete('page');
+            u.searchParams.delete('pageSize');
+            history.replaceState({}, '', u);
+        }
+
         function getFilteredCategories() {
-            let list = MockData.categories || [];
-            if (searchQuery) list = list.filter(c => c.name.toLowerCase().includes(searchQuery) || c.slug.toLowerCase().includes(searchQuery) || (c.description||'').toLowerCase().includes(searchQuery));
+            let list = [...categoriesList];
+            if (searchQuery) {
+                list = list.filter(c =>
+                    String(c.name || '').toLowerCase().includes(searchQuery) ||
+                    String(c.slug || '').toLowerCase().includes(searchQuery) ||
+                    String(c.description || '').toLowerCase().includes(searchQuery)
+                );
+            }
             if (statusFilter === 'active') list = list.filter(c => c.is_active);
             if (statusFilter === 'inactive') list = list.filter(c => !c.is_active);
             return list;
         }
+
         function renderCategories(resetPage = false) {
-            const state = Layout.getDemoState(), tbody = document.getElementById('categoryTableBody'), bar = document.getElementById('categoryPaginationBar');
+            const state = Layout.getDemoState();
+            const tbody = document.getElementById('categoryTableBody');
+            const bar = document.getElementById('categoryPaginationBar');
             if (resetPage) resetPageInUrl();
-            if (state === 'loading') { bar.innerHTML=''; tbody.innerHTML='<tr><td colspan="7" class="px-4 py-4"><div class="h-6 bg-borderDark/40 rounded animate-pulse"></div></td></tr>'; return; }
-            if (state === 'error') { bar.innerHTML=''; tbody.innerHTML=`<tr><td colspan="7" class="px-4 py-8 text-center text-rose-400">${Layout.escapeHtml(I18n.t('common.error'))}</td></tr>`; return; }
+
+            if (isLoadingCats || state === 'loading') {
+                bar.innerHTML = '';
+                tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-4"><div class="h-6 bg-borderDark/40 rounded animate-pulse"></div></td></tr>';
+                return;
+            }
+            if (state === 'error' || loadErrorMessage) {
+                bar.innerHTML = '';
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="px-4 py-8 text-center space-y-2">
+                            <p class="text-rose-400 font-semibold">${Layout.escapeHtml(loadErrorMessage || tr('common.error', {}, 'Có lỗi xảy ra'))}</p>
+                            <button type="button" onclick="loadCategoriesFromApi()" class="px-3.5 py-1.5 rounded-lg bg-substackOrange text-white text-xs font-semibold">Thử lại</button>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
             const cats = state === 'empty' ? [] : getFilteredCategories();
-            if (!cats.length) { bar.innerHTML=''; tbody.innerHTML=`<tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">${Layout.escapeHtml(I18n.t('admin.cats_no_results'))}</td></tr>`; return; }
-            Pagination.render({ container: bar, items: cats, pageSize: 10, pageSizeOptions: [10,20,50], syncUrl: true, onPageChange: (rows) => {
-                tbody.innerHTML = rows.map(cat => `<tr class="hover:bg-cardBg/40 transition"><td class="px-4 py-3 font-mono text-gray-400">#${cat.id}</td><td class="px-4 py-3 font-bold text-white">${Layout.escapeHtml(cat.name)}</td><td class="px-4 py-3 font-mono text-substackOrange text-[11px]">/category/${Layout.escapeHtml(cat.slug)}</td><td class="px-4 py-3 text-gray-400 max-w-xs truncate">${Layout.escapeHtml(cat.description||'')}</td><td class="px-4 py-3 text-center">${MockData.getCategoryPostCount(cat.id)}</td><td class="px-4 py-3 text-center">${cat.is_active ? 'Active' : 'Inactive'}</td><td class="px-4 py-3 text-right"><button onclick="openCategoryModal('edit',${cat.id})" class="p-1.5 px-2 bg-cardBg rounded-lg"><i class="fa-regular fa-pen-to-square"></i></button><button onclick="deleteCategory(${cat.id})" class="p-1.5 px-2 bg-cardBg rounded-lg ml-1"><i class="fa-regular fa-trash-can"></i></button></td></tr>`).join('');
-            }});
+            if (!cats.length) {
+                bar.innerHTML = '';
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">${Layout.escapeHtml(tr('admin.cats_no_results', {}, 'Không tìm thấy danh mục nào'))}</td></tr>`;
+                return;
+            }
+
+            Pagination.render({
+                container: bar,
+                items: cats,
+                pageSize: 10,
+                pageSizeOptions: [10, 20, 50],
+                syncUrl: true,
+                onPageChange: (rows) => {
+                    tbody.innerHTML = rows.map(cat => {
+                        const postCount = Number(cat.post_count || 0);
+                        const statusBadge = cat.is_active
+                            ? `<span class="px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${Layout.escapeHtml(tr('admin.cats_active_badge', {}, 'Đang kích hoạt'))}</span>`
+                            : `<span class="px-2 py-0.5 rounded-full text-[11px] bg-amber-500/15 text-amber-300 border border-amber-500/30">${Layout.escapeHtml(tr('admin.cats_inactive_badge', {}, 'Đã tạm ẩn'))}</span>`;
+
+                        const toggleBtn = `
+                            <button type="button" onclick="toggleCategoryActive(${cat.id})" class="p-1.5 px-2 bg-cardBg hover:bg-borderDark rounded-lg ml-1 text-gray-300" title="${cat.is_active ? 'Tạm ẩn danh mục' : 'Kích hoạt danh mục'}">
+                                <i class="fa-regular ${cat.is_active ? 'fa-eye-slash' : 'fa-eye'}"></i>
+                            </button>
+                        `;
+
+                        const deleteBtn = postCount > 0
+                            ? `<button type="button" disabled class="p-1.5 px-2 bg-cardBg/50 text-gray-600 rounded-lg ml-1 cursor-not-allowed" title="Còn ${postCount} bài viết — hãy tạm ẩn trước"><i class="fa-regular fa-trash-can"></i></button>`
+                            : `<button type="button" onclick="deleteCategory(${cat.id})" class="p-1.5 px-2 bg-cardBg hover:bg-rose-950/60 hover:text-rose-300 rounded-lg ml-1" title="${Layout.escapeHtml(tr('common.delete', {}, 'Xóa'))}"><i class="fa-regular fa-trash-can"></i></button>`;
+
+                        return `
+                            <tr class="hover:bg-cardBg/40 transition">
+                                <td class="px-4 py-3 font-mono text-gray-400">#${cat.id}</td>
+                                <td class="px-4 py-3 font-bold text-white">${Layout.escapeHtml(cat.name)}</td>
+                                <td class="px-4 py-3 font-mono text-substackOrange text-[11px]">/category/${Layout.escapeHtml(cat.slug)}</td>
+                                <td class="px-4 py-3 text-gray-400 max-w-xs truncate">${Layout.escapeHtml(cat.description || '')}</td>
+                                <td class="px-4 py-3 text-center">${postCount}</td>
+                                <td class="px-4 py-3 text-center">${statusBadge}</td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    <button type="button" onclick="openCategoryModal('edit', ${cat.id})" class="p-1.5 px-2 bg-cardBg hover:bg-borderDark rounded-lg" title="${Layout.escapeHtml(tr('common.edit', {}, 'Sửa'))}"><i class="fa-regular fa-pen-to-square"></i></button>
+                                    ${toggleBtn}
+                                    ${deleteBtn}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            });
         }
-        function openCategoryModal(mode, id=null) { editingCatId = mode==='edit'?id:null; const f=document.getElementById('categoryForm'); f.reset(); categoryValidator?.clear(); document.getElementById('categoryModalTitleText').textContent = mode==='create'?I18n.t('admin.cats_add_title'):I18n.t('admin.cats_edit_title'); if(mode==='edit'){const c=MockData.categories.find(x=>x.id===id); if(!c)return; catNameInput.value=c.name; catSlugInput.value=c.slug; catDescInput.value=c.description||''; catStatusInput.value=c.is_active?'true':'false';} document.getElementById('categoryModal').classList.remove('hidden'); }
-        function closeCategoryModal() { document.getElementById('categoryModal').classList.add('hidden'); editingCatId=null; }
-        function saveCategory(v) { const name=v.catNameInput.trim(), slug=v.catSlugInput.trim(), desc=(v.catDescInput||'').trim(), active=v.catStatusInput==='true'; if(editingCatId){const c=MockData.categories.find(x=>x.id===editingCatId); if(c)Object.assign(c,{name,slug,description:desc,is_active:active});}else{MockData.categories.unshift({id:Date.now(),name,slug,description:desc,is_active:active});} closeCategoryModal(); renderCategories(false); }
-        function deleteCategory(id) { const i=MockData.categories.findIndex(x=>x.id===id); if(i!==-1)MockData.categories.splice(i,1); renderCategories(false); }
+
+        function openCategoryModal(mode, id = null) {
+            editingCatId = mode === 'edit' ? id : null;
+            const f = document.getElementById('categoryForm');
+            f.reset();
+            categoryValidator?.clear();
+            document.getElementById('categoryModalTitleText').textContent = mode === 'create'
+                ? tr('admin.cats_add_title', {}, 'Thêm danh mục mới')
+                : tr('admin.cats_edit_title', {}, 'Sửa danh mục');
+
+            if (mode === 'edit') {
+                const c = categoriesList.find(x => String(x.id) === String(id));
+                if (!c) return;
+                catNameInput.value = c.name;
+                catSlugInput.value = c.slug;
+                catDescInput.value = c.description || '';
+                catStatusInput.value = c.is_active ? 'true' : 'false';
+            }
+            document.getElementById('categoryModal').classList.remove('hidden');
+        }
+
+        function closeCategoryModal() {
+            document.getElementById('categoryModal').classList.add('hidden');
+            editingCatId = null;
+        }
+
+        async function saveCategory(v) {
+            const payload = {
+                name: v.catNameInput.trim(),
+                slug: slugify(v.catSlugInput.trim()),
+                description: (v.catDescInput || '').trim(),
+                is_active: v.catStatusInput === 'true'
+            };
+
+            try {
+                const url = editingCatId
+                    ? `${API_BASE_URL}/categories/${encodeURIComponent(editingCatId)}`
+                    : `${API_BASE_URL}/categories`;
+                const res = await fetch(url, {
+                    method: editingCatId ? 'PATCH' : 'POST',
+                    headers: buildAuthHeaders(),
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.success === false) {
+                    throw new Error(data.message || `HTTP ${res.status}`);
+                }
+                closeCategoryModal();
+                Layout.showToast?.(editingCatId ? 'Đã cập nhật danh mục.' : 'Đã thêm danh mục mới.', 'success');
+                await loadCategoriesFromApi();
+            } catch (err) {
+                Layout.showToast?.(err?.message || 'Không thể lưu danh mục vào database.', 'error');
+            }
+        }
+
+        async function toggleCategoryActive(id) {
+            const cat = categoriesList.find(x => String(x.id) === String(id));
+            if (!cat) return;
+            const nextState = !cat.is_active;
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/categories/${encodeURIComponent(id)}`, {
+                    method: 'PATCH',
+                    headers: buildAuthHeaders(),
+                    body: JSON.stringify({ is_active: nextState })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.success === false) {
+                    throw new Error(data.message || `HTTP ${res.status}`);
+                }
+                cat.is_active = nextState;
+                renderCategories(false);
+                Layout.showToast?.(nextState ? 'Đã kích hoạt danh mục.' : 'Đã tạm ẩn danh mục.', 'success');
+            } catch (err) {
+                Layout.showToast?.(err?.message || 'Không cập nhật được trạng thái danh mục.', 'error');
+            }
+        }
+
+        async function deleteCategory(id) {
+            const cat = categoriesList.find(x => String(x.id) === String(id));
+            if (!cat) return;
+            const postCount = Number(cat.post_count || 0);
+            if (postCount > 0) {
+                Layout.showToast?.(`Danh mục đang có ${postCount} bài viết. Hãy tạm ẩn thay vì xóa.`, 'warning');
+                return;
+            }
+            if (!confirm(`Xóa vĩnh viễn danh mục "${cat.name}"?`)) return;
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/categories/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: buildAuthHeaders()
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.success === false) {
+                    throw new Error(data.message || `HTTP ${res.status}`);
+                }
+                categoriesList = categoriesList.filter(x => String(x.id) !== String(id));
+                renderCategories(false);
+                Layout.showToast?.('Đã xóa danh mục.', 'success');
+            } catch (err) {
+                Layout.showToast?.(err?.message || 'Không thể xóa danh mục.', 'error');
+            }
+        }
     </script>
 </body>
 </html>
