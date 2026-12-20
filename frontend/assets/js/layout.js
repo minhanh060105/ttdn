@@ -850,7 +850,8 @@ window.Layout = (function () {
                         <i class="fa-solid fa-magnifying-glass w-5"></i>
                         <span data-i18n="nav.explore">Khám phá & Tìm kiếm</span>
                     </a>
-                    <a href="${basePath}tag.html?slug=cong-nghe" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'tag' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+                    <a href="${basePath}tag.html?slug=trending" class="flex items-center space-x-3 px-3 py-2 rounded-lg transition font-medium ${activeNav === 'tag' ? 'bg-borderDark text-white' : 'text-gray-400 hover:bg-borderDark hover:text-white'}">
+
                         <i class="fa-solid fa-hashtag w-5"></i>
                         <span data-i18n="nav.trending_topics">Chủ đề nổi bật</span>
                     </a>
@@ -1003,7 +1004,8 @@ window.Layout = (function () {
                     <span class="text-[10px] mt-0.5" data-i18n="nav.create">Viết bài</span>
                 </a>
             ` : ''}
-            <a href="${basePath}tag.html?slug=cong-nghe" class="flex flex-col items-center py-1 px-3 ${activeNav === 'tag' ? 'text-substackOrange' : 'text-gray-400'}">
+            <a href="${basePath}tag.html?slug=trending" class="flex flex-col items-center py-1 px-3 ${activeNav === 'tag' ? 'text-substackOrange' : 'text-gray-400'}">
+
                 <i class="fa-solid fa-hashtag text-base"></i>
                 <span class="text-[10px] mt-1" data-i18n="nav.tags">Chủ đề</span>
             </a>

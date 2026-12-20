@@ -25,7 +25,24 @@ export class PostsController {
   }
 
   @Get()
-  findPublished(@Query('q') q?: string) {
+  findPublished(
+    @Query('q') q?: string,
+    @Query('feed') feed?: 'for_you' | 'following' | 'latest',
+    @Query('seen') seen?: string,
+    @Headers('x-user-id') userIdHeader?: string,
+  ) {
+    const userId =
+      userIdHeader && Number.isFinite(Number(userIdHeader))
+        ? Number(userIdHeader)
+        : null;
+    const seenIds = (seen || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (feed || userId) {
+      return this.postsService.findFeed(userId, feed || 'for_you', q, seenIds);
+    }
     return this.postsService.findPublished(q);
   }
 

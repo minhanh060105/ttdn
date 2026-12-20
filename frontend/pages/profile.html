@@ -81,6 +81,25 @@
             </div>
 
             <div class="space-y-3 text-xs">
+                <!-- Khu vực tải ảnh đại diện -->
+                <div class="flex items-center space-x-4 pb-2">
+                    <img id="editAvatarPreview" src="https://i.pravatar.cc/150" alt="Avatar preview" class="w-16 h-16 rounded-full object-cover border-2 border-borderDark flex-shrink-0 bg-darkBg">
+                    <div class="space-y-1.5 flex-1">
+                        <label class="block text-gray-300 font-semibold">Ảnh đại diện</label>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <input type="file" id="editAvatarFileInput" accept="image/*" class="hidden" onchange="handleAvatarFileChange(event)">
+                            <button type="button" onclick="document.getElementById('editAvatarFileInput').click()" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark border border-borderDark text-white rounded-lg transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-upload text-substackOrange"></i>
+                                <span>Chọn ảnh từ máy</span>
+                            </button>
+                            <button type="button" onclick="clearAvatarPreview()" class="px-2.5 py-1.5 text-gray-400 hover:text-rose-400 rounded-lg transition">
+                                Xóa ảnh
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-gray-500">Hỗ trợ JPG, PNG, WebP (tự động nén gọn).</p>
+                    </div>
+                </div>
+
                 <div>
                     <label class="block text-gray-400 mb-1" data-i18n="profile.display_name">Tên hiển thị *</label>
                     <input type="text" id="editDisplayName" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
@@ -94,8 +113,8 @@
                     <textarea id="editBio" rows="3" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></textarea>
                 </div>
                 <div>
-                    <label class="block text-gray-400 mb-1" data-i18n="profile.avatar_url">Đường dẫn ảnh đại diện (Avatar URL)</label>
-                    <input type="url" id="editAvatarUrl" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    <label class="block text-gray-400 mb-1" data-i18n="profile.avatar_url">Đường dẫn ảnh đại diện (Avatar URL hoặc dán link)</label>
+                    <input type="text" id="editAvatarUrl" oninput="syncAvatarPreviewFromInput(this.value)" placeholder="https://... hoặc chọn ảnh từ máy ở trên" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                 </div>
             </div>
 
@@ -187,6 +206,75 @@
             if (Array.isArray(payload.data?.posts)) return payload.data.posts;
             if (Array.isArray(payload.data)) return payload.data;
             return [];
+        }
+
+        function syncAvatarPreviewFromInput(val) {
+            const preview = document.getElementById('editAvatarPreview');
+            if (!preview) return;
+            const trimmed = String(val || '').trim();
+            const fallback = `https://i.pravatar.cc/150?u=${encodeURIComponent(currentProfileUser?.handle || 'user')}`;
+            preview.src = trimmed || fallback;
+        }
+
+        function clearAvatarPreview() {
+            const urlInput = document.getElementById('editAvatarUrl');
+            const fileInput = document.getElementById('editAvatarFileInput');
+            if (urlInput) urlInput.value = '';
+            if (fileInput) fileInput.value = '';
+            syncAvatarPreviewFromInput('');
+        }
+
+        function handleAvatarFileChange(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/')) {
+                Layout.showToast('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP...).', 'warning');
+                event.target.value = '';
+                return;
+            }
+
+            if (file.size > 5 * 1024 * 1024) {
+                Layout.showToast('Dung lượng ảnh tối đa là 5MB.', 'warning');
+                event.target.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const MAX_SIZE = 300;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_SIZE) {
+                            height = Math.round((height * MAX_SIZE) / width);
+                            width = MAX_SIZE;
+                        }
+                    } else if (height > MAX_SIZE) {
+                        width = Math.round((width * MAX_SIZE) / height);
+                        height = MAX_SIZE;
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const base64Url = canvas.toDataURL('image/jpeg', 0.8);
+                    document.getElementById('editAvatarUrl').value = base64Url;
+                    document.getElementById('editAvatarPreview').src = base64Url;
+                    Layout.showToast('Đã chọn ảnh đại diện. Nhấn "Lưu thay đổi" để cập nhật.', 'info');
+                };
+                img.onerror = () => {
+                    Layout.showToast('Không thể đọc tệp ảnh này.', 'error');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
         }
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -732,14 +820,14 @@
             currentProfileUser.display_name = newName;
             currentProfileUser.handle = newHandle;
             currentProfileUser.bio = newBio;
-            if (newAvatar) currentProfileUser.avatar_url = newAvatar;
+            currentProfileUser.avatar_url = newAvatar;
 
             const mockFound = (MockData.users || []).find(u => u.handle.toLowerCase() === currentHandle.toLowerCase());
             if (mockFound) {
                 mockFound.display_name = newName;
                 mockFound.handle = newHandle;
                 mockFound.bio = newBio;
-                if (newAvatar) mockFound.avatar_url = newAvatar;
+                mockFound.avatar_url = newAvatar;
             }
 
             localStorage.setItem('userHandle', newHandle);
@@ -805,6 +893,9 @@
             document.getElementById('editHandle').value = currentProfileUser.handle || '';
             document.getElementById('editBio').value = currentProfileUser.bio || '';
             document.getElementById('editAvatarUrl').value = currentProfileUser.avatar_url || '';
+            const fileInput = document.getElementById('editAvatarFileInput');
+            if (fileInput) fileInput.value = '';
+            syncAvatarPreviewFromInput(currentProfileUser.avatar_url || '');
             const modal = document.getElementById('editProfileModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -818,3 +909,4 @@
     </script>
 </body>
 </html>
+

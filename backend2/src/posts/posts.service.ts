@@ -97,6 +97,142 @@ export class PostsService {
     };
   }
 
+  private diversifyByAuthor<T extends { author_id?: string | number }>(items: T[]): T[] {
+    const pool = [...items];
+    const result: T[] = [];
+    let lastAuthorId: string | null = null;
+
+    while (pool.length > 0) {
+      const idx = pool.findIndex((item) => String(item.author_id || '') !== lastAuthorId);
+      const chosen = idx >= 0 ? pool.splice(idx, 1)[0] : pool.shift()!;
+      result.push(chosen);
+      lastAuthorId = String(chosen.author_id || '');
+    }
+    return result;
+  }
+
+  private async attachAuthors<T extends { author_id?: string | number }>(items: T[]) {
+    const authorIds = Array.from(
+      new Set(items.map((p) => String(p.author_id)).filter(Boolean)),
+    );
+
+    let authorMap = new Map<
+      string,
+      { id: string; display_name: string; handle: string; avatar_url: string | null }
+    >();
+
+    if (authorIds.length > 0) {
+      const placeholders = authorIds.map(() => '?').join(',');
+      const users: Array<{
+        id: string | number;
+        display_name: string;
+        handle: string;
+        avatar_url: string | null;
+      }> = await this.dataSource
+        .query(
+          `SELECT id, display_name, handle, avatar_url FROM users WHERE id IN (${placeholders})`,
+          authorIds,
+        )
+        .catch(() => []);
+
+      authorMap = new Map(
+        users.map((u) => [String(u.id), { ...u, id: String(u.id) }]),
+      );
+    }
+
+    return items.map((p) => ({
+      ...p,
+      author: authorMap.get(String(p.author_id)) || null,
+    }));
+  }
+
+  async findFeed(
+    actorUserId: number | null,
+    mode: 'for_you' | 'following' | 'latest' = 'for_you',
+    q?: string,
+    seenIds: string[] = [],
+  ) {
+    const seenSet = new Set(seenIds.map(String));
+    const followerId = actorUserId || 0;
+
+    const rows: Array<any> = await this.dataSource
+      .query(
+        `SELECT p.*,
+          COALESCE(r.rx_count, 0) AS reactions_count,
+          COALESCE(c.cmt_count, 0) AS comments_count,
+          CASE WHEN f.following_id IS NOT NULL THEN 1 ELSE 0 END AS is_following
+         FROM posts p
+         LEFT JOIN (
+           SELECT target_id, COUNT(*) AS rx_count
+           FROM reactions WHERE target_type = 'post'
+           GROUP BY target_id
+         ) r ON r.target_id = p.id
+         LEFT JOIN (
+           SELECT post_id, COUNT(*) AS cmt_count
+           FROM comments
+           GROUP BY post_id
+         ) c ON c.post_id = p.id
+         LEFT JOIN follows f
+           ON f.following_id = p.author_id AND f.follower_id = ?
+         WHERE p.status = 'published'`,
+        [followerId],
+      )
+      .catch(() => []);
+
+    if (!rows.length) {
+      return this.findPublished(q);
+    }
+
+    let filtered = rows;
+    if (q && q.trim()) {
+      const kw = q.trim().toLowerCase();
+      filtered = filtered.filter(
+        (p) =>
+          String(p.title || '').toLowerCase().includes(kw) ||
+          String(p.content || '').toLowerCase().includes(kw),
+      );
+    }
+
+    if (mode === 'following') {
+      filtered = filtered.filter((p) => Number(p.is_following) === 1);
+    }
+
+    const now = Date.now();
+    const scored = filtered
+      .map((p) => {
+        const ageHours = Math.max(
+          1,
+          (now - new Date(p.published_at || p.created_at || now).getTime()) / 3600000,
+        );
+        const recencyScore = 50 / Math.pow(ageHours + 2, 0.8);
+        const engagement =
+          Number(p.views_count || 0) * 0.4 +
+          Number(p.reactions_count || 0) * 3 +
+          Number(p.comments_count || 0) * 5;
+        const followBonus = actorUserId && Number(p.is_following) === 1 ? 40 : 0;
+        const seenPenalty = seenSet.has(String(p.id)) ? -40 : 0;
+        const jitter = Math.random() * 15;
+
+        const score =
+          mode === 'latest'
+            ? -ageHours + followBonus + seenPenalty
+            : engagement + recencyScore + followBonus + seenPenalty + jitter;
+
+        return { ...p, _score: score };
+      })
+      .sort((a, b) => b._score - a._score);
+
+    const diversified = mode === 'latest' ? scored : this.diversifyByAuthor(scored);
+    const enriched = await this.attachAuthors(diversified);
+
+    return {
+      success: true,
+      mode,
+      personalized: Boolean(actorUserId),
+      data: enriched,
+    };
+  }
+
   private async resolvePublicationId(authorId: number): Promise<string> {
     const rows: Array<{ id: string | number }> = await this.dataSource
       .query(
@@ -142,39 +278,7 @@ export class PostsService {
     }
 
     const items = await qb.getMany();
-    const authorIds = Array.from(
-      new Set(items.map((p) => String(p.author_id)).filter(Boolean)),
-    );
-
-    let authorMap = new Map<
-      string,
-      { id: string; display_name: string; handle: string; avatar_url: string | null }
-    >();
-
-    if (authorIds.length > 0) {
-      const placeholders = authorIds.map(() => '?').join(',');
-      const users: Array<{
-        id: string | number;
-        display_name: string;
-        handle: string;
-        avatar_url: string | null;
-      }> = await this.dataSource
-        .query(
-          `SELECT id, display_name, handle, avatar_url FROM users WHERE id IN (${placeholders})`,
-          authorIds,
-        )
-        .catch(() => []);
-
-      authorMap = new Map(
-        users.map((u) => [String(u.id), { ...u, id: String(u.id) }]),
-      );
-    }
-
-    const enriched = items.map((p) => ({
-      ...p,
-      author: authorMap.get(String(p.author_id)) || null,
-    }));
-
+    const enriched = await this.attachAuthors(items);
     return { success: true, data: enriched };
   }
 

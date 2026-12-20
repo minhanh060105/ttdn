@@ -60,7 +60,6 @@
                 </div>
             </div>
 
-            <!-- Nội dung bài viết -->
             <article id="postDetailCard" class="bg-sidebarBg border border-borderDark rounded-2xl p-5 sm:p-7 space-y-5 shadow-sm">
                 <div class="animate-pulse space-y-4">
                     <div class="w-1/2 h-7 bg-borderDark rounded"></div>
@@ -70,7 +69,6 @@
                 </div>
             </article>
 
-            <!-- Cảm xúc bài viết -->
             <section id="reactionsBar" class="bg-sidebarBg border border-borderDark rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center flex-wrap gap-2 text-xs">
                     <button type="button" data-reaction="like" onclick="toggleReaction('like')" class="reaction-btn px-3.5 py-2 rounded-xl bg-cardBg border border-borderDark hover:border-substackOrange text-gray-200 transition flex items-center space-x-1.5">
@@ -92,7 +90,6 @@
                 <span id="reactionTotalText" class="text-xs text-gray-400">0 cảm xúc</span>
             </section>
 
-            <!-- Bình luận bài viết -->
             <section class="bg-sidebarBg border border-borderDark rounded-2xl p-5 sm:p-6 space-y-5">
                 <div class="flex items-center justify-between border-b border-borderDark pb-3">
                     <h2 class="text-base font-bold text-white flex items-center space-x-2">
@@ -120,7 +117,6 @@
         </main>
     </div>
 
-    <!-- Modal Báo cáo vi phạm -->
     <div id="reportModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center z-50 p-4">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
@@ -165,11 +161,6 @@
         let replyToCommentId = null;
         let reportTarget = { type: 'post', postId: null, commentId: null };
         const expandedCommentThreads = new Set();
-
-        function getPostViews(post) {
-            if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
-            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
-        }
 
         document.addEventListener('DOMContentLoaded', async () => {
             if (window.Layout && typeof window.Layout.syncSession === 'function') {
@@ -284,7 +275,6 @@
             const cover = post.thumbnail_url ?? post.cover_image ?? '';
             const rawContent = post.content ?? post.content_html ?? '';
             const hasHtml = /<\/?[a-z][\s\S]*>/i.test(rawContent);
-            const initialViews = getPostViews(post);
 
             card.innerHTML = `
                 <div class="flex items-center justify-between gap-3">
@@ -294,10 +284,7 @@
                         </a>
                         <div>
                             <a href="profile.html?handle=${encodeURIComponent(author.handle)}" class="text-sm font-bold text-white hover:text-substackOrange transition">${Layout.escapeHtml(author.display_name)}</a>
-                            <div class="text-xs text-gray-400">
-                                @${Layout.escapeHtml(author.handle)} • ${Layout.formatDate(post.published_at || post.created_at)}
-                                • <span id="postViewsCount" class="text-amber-400 font-semibold tabular-nums"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(initialViews)} lượt xem</span>
-                            </div>
+                            <div class="text-xs text-gray-400">@${Layout.escapeHtml(author.handle)} • ${Layout.formatDate(post.published_at || post.created_at)}</div>
                         </div>
                     </div>
                     <button type="button" id="detailFollowBtn" data-follow-author="${Layout.escapeHtml(String(post.author_id || ''))}" onclick="toggleDetailFollow('${post.author_id}', this)" class="text-xs font-semibold px-4 py-1.5 rounded-full bg-cardBg hover:bg-borderDark border border-borderDark text-substackOrange transition">
@@ -316,13 +303,7 @@
             if (window.ViewsHelper) {
                 window.ViewsHelper.trackPostViewOnce({
                     apiBase: API_ORIGIN,
-                    post,
-                    onUpdated: (updatedViews) => {
-                        const viewsEl = document.getElementById('postViewsCount');
-                        if (viewsEl) {
-                            viewsEl.innerHTML = `<i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(updatedViews)} lượt xem`;
-                        }
-                    }
+                    post
                 });
             }
         }
