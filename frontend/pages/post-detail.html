@@ -242,6 +242,68 @@
             Layout.showToast('Đã sao chép nội dung bình luận.', 'info');
         }
 
+        function slugifyTag(input = '') {
+            return String(input)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        function extractHashtags(post) {
+            const map = new Map();
+
+            if (Array.isArray(post?.tags)) {
+                post.tags.forEach(t => {
+                    if (t && typeof t === 'object') {
+                        const name = String(t.name || t.slug || '').trim().replace(/^#+/, '');
+                        if (!name) return;
+                        const slug = String(t.slug || slugifyTag(name)).trim().toLowerCase();
+                        map.set(slug || name.toLowerCase(), { label: `#${name}`, slug });
+                    } else {
+                        const name = String(t || '').trim().replace(/^#+/, '');
+                        if (!name) return;
+                        const slug = slugifyTag(name);
+                        map.set(slug || name.toLowerCase(), { label: `#${name}`, slug });
+                    }
+                });
+            }
+
+            const raw = String(post?.content ?? post?.content_html ?? '');
+            const plainText = raw.replace(/<[^>]*>/g, ' ');
+            const matches = plainText.match(/#[\p{L}\p{N}_-]+/gu) || [];
+            matches.forEach(m => {
+                const name = m.slice(1).trim();
+                const slug = slugifyTag(name);
+                if (name && !map.has(slug)) {
+                    map.set(slug, { label: `#${name}`, slug });
+                }
+            });
+
+            return Array.from(map.values());
+        }
+
+        function renderDetailHashtags(post) {
+            const tags = extractHashtags(post);
+            if (!tags.length) return '';
+            return `
+                <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-borderDark">
+                    ${tags.map(t => `
+                        <button type="button"
+                            onclick="openHashtagPage('${encodeURIComponent(t.slug)}')"
+                            class="px-3 py-1 rounded-full text-xs font-semibold bg-cardBg hover:bg-substackOrange/20 text-substackOrange border border-borderDark hover:border-substackOrange/50 transition">
+                            ${Layout.escapeHtml(t.label)}
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function openHashtagPage(encodedSlug) {
+            window.location.href = `index.html?tag=${encodedSlug}`;
+        }
+
         async function loadPostDetail() {
             const params = new URLSearchParams(window.location.search);
             const slug = params.get('slug') || '';
@@ -271,7 +333,7 @@
             document.title = `${post.title || 'Chi tiết bài viết'} | Substack`;
             syncBookmarkUI();
 
-            const author = post.author || { display_name: `Tác giả #${post.author_id || ''}`, handle: 'author', avatar_url: 'https://i.pravatar.cc/150' };
+            const author = post.author || { display_name: `Tác giả #${post.author_id || ''}`, handle: 'author', avatar_url: '' };
             const cover = post.thumbnail_url ?? post.cover_image ?? '';
             const rawContent = post.content ?? post.content_html ?? '';
             const hasHtml = /<\/?[a-z][\s\S]*>/i.test(rawContent);
@@ -280,7 +342,7 @@
                 <div class="flex items-center justify-between gap-3">
                     <div class="flex items-center space-x-3">
                         <a href="profile.html?handle=${encodeURIComponent(author.handle)}">
-                            <img src="${Layout.escapeHtml(author.avatar_url || 'https://i.pravatar.cc/150')}" class="w-11 h-11 rounded-full object-cover border border-borderDark">
+                            <img src="${Layout.escapeHtml(author.avatar_url || '')}" class="w-11 h-11 rounded-full object-cover border border-borderDark">
                         </a>
                         <div>
                             <a href="profile.html?handle=${encodeURIComponent(author.handle)}" class="text-sm font-bold text-white hover:text-substackOrange transition">${Layout.escapeHtml(author.display_name)}</a>
@@ -296,6 +358,7 @@
                 <div class="text-sm sm:text-base text-gray-200 leading-relaxed space-y-3">
                     ${hasHtml ? rawContent : Layout.escapeHtml(rawContent).replace(/\n/g, '<br>')}
                 </div>
+                ${renderDetailHashtags(post)}
             `;
 
             await Promise.all([refreshReactions(), refreshComments(), syncDetailFollow(post.author_id)]);
@@ -405,7 +468,7 @@
                 const indentClass = depth > 0 ? 'ml-5 pl-3 border-l-2 border-l-substackOrange/60' : '';
                 const authorName = Layout.escapeHtml(c.author?.display_name || 'Thành viên');
                 const authorHandle = Layout.escapeHtml(c.author?.handle || '');
-                const authorAvatar = Layout.escapeHtml(c.author?.avatar_url || 'https://i.pravatar.cc/150');
+                const authorAvatar = Layout.escapeHtml(c.author?.avatar_url || '');
                 const cMenuId = `detail-cmt-menu-${c.id}`;
                 const encodedText = encodeURIComponent(c.content || '');
 

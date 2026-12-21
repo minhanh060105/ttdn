@@ -123,6 +123,13 @@
             return headers;
         }
 
+        function getPostDetailUrl(post) {
+            if (post?.slug) {
+                return `post-detail.html?slug=${encodeURIComponent(post.slug)}`;
+            }
+            return `post-detail.html?id=${encodeURIComponent(post?.id ?? '')}`;
+        }
+
         async function loadMyPublications() {
             const me = window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
             if (!me) {
@@ -309,6 +316,8 @@
                 const rawContent = post.content ?? post.content_html ?? '';
                 const snippet = String(rawContent).replace(/<[^>]*>?/gm, '');
                 const rejectReason = post.reject_reason ?? post.rejection_reason ?? '';
+                const detailUrl = getPostDetailUrl(post);
+                const titleHref = post.status === 'published' ? detailUrl : `post-editor.html?id=${encodeURIComponent(post.id)}`;
 
                 return `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 hover:border-gray-600 transition" id="post-row-${post.id}">
@@ -327,7 +336,7 @@
                                 </select>
 
                                 ${post.status === 'published' ? `
-                                    <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" target="_blank" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark" title="${Layout.escapeHtml(I18n.t('myPosts.view_title'))}">
+                                    <a href="${detailUrl}" class="px-3 py-1.5 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark" title="${Layout.escapeHtml(I18n.t('myPosts.view_title'))}">
                                         <i class="fa-regular fa-eye mr-1"></i> ${Layout.escapeHtml(I18n.t('myPosts.view'))}
                                     </a>
                                 ` : ''}
@@ -344,10 +353,10 @@
 
                         <div>
                             <h2 class="text-base sm:text-lg font-bold text-white hover:text-substackOrange transition">
-                                <a href="post-editor.html?id=${post.id}">${Layout.escapeHtml(post.title || post.slug || '')}</a>
+                                <a href="${titleHref}">${Layout.escapeHtml(post.title || post.slug || '')}</a>
                             </h2>
                             <p class="text-xs text-gray-400 line-clamp-2 mt-1 leading-relaxed">
-                                ${Layout.escapeHtml(snippet)}
+                                <a href="${detailUrl}" class="hover:text-gray-200 transition">${Layout.escapeHtml(snippet)}</a>
                             </p>
                         </div>
 

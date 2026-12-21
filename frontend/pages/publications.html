@@ -75,7 +75,7 @@
     </div>
 
     <div id="publicationModal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
+        <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
                 <h3 id="pubModalTitle" class="text-sm font-bold text-white flex items-center gap-2">
                     <i class="fa-solid fa-layer-group text-substackOrange"></i>
@@ -106,14 +106,36 @@
                     <label class="block text-gray-400 mb-1" data-i18n="pub.field_desc">Mô tả (description)</label>
                     <textarea id="pubDescription" rows="3" placeholder="Giới thiệu ngắn về nội dung kênh..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></textarea>
                 </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-gray-400 mb-1" data-i18n="pub.field_logo">Logo URL</label>
-                        <input type="url" id="pubLogoUrl" placeholder="https://..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-gray-400" data-i18n="pub.field_logo">Logo kênh</label>
+                            <button type="button" onclick="triggerImageUpload('logo')" class="px-2 py-0.5 rounded-lg bg-cardBg hover:bg-borderDark border border-borderDark text-[11px] text-substackOrange font-semibold transition">
+                                <i class="fa-solid fa-upload mr-1"></i>Upload
+                            </button>
+                        </div>
+                        <input type="file" id="pubLogoFile" accept="image/*" class="hidden" onchange="handleImageFileChange(event, 'logo')">
+                        <input type="text" id="pubLogoUrl" oninput="syncImagePreview('logo')" placeholder="https://... hoặc ảnh đã upload" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                        <div class="flex items-center gap-2 pt-0.5">
+                            <img id="pubLogoPreview" src="" alt="" class="w-10 h-10 rounded-xl object-cover border border-borderDark bg-darkBg hidden">
+                            <button type="button" id="pubLogoClearBtn" onclick="clearImageField('logo')" class="text-[11px] text-gray-500 hover:text-rose-400 hidden">Xóa logo</button>
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-gray-400 mb-1" data-i18n="pub.field_cover">Cover URL</label>
-                        <input type="url" id="pubCoverUrl" placeholder="https://..." class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-gray-400" data-i18n="pub.field_cover">Ảnh bìa (Cover)</label>
+                            <button type="button" onclick="triggerImageUpload('cover')" class="px-2 py-0.5 rounded-lg bg-cardBg hover:bg-borderDark border border-borderDark text-[11px] text-substackOrange font-semibold transition">
+                                <i class="fa-solid fa-upload mr-1"></i>Upload
+                            </button>
+                        </div>
+                        <input type="file" id="pubCoverFile" accept="image/*" class="hidden" onchange="handleImageFileChange(event, 'cover')">
+                        <input type="text" id="pubCoverUrl" oninput="syncImagePreview('cover')" placeholder="https://... hoặc ảnh đã upload" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                        <div class="flex items-center gap-2 pt-0.5">
+                            <img id="pubCoverPreview" src="" alt="" class="w-16 h-10 rounded-lg object-cover border border-borderDark bg-darkBg hidden">
+                            <button type="button" id="pubCoverClearBtn" onclick="clearImageField('cover')" class="text-[11px] text-gray-500 hover:text-rose-400 hidden">Xóa bìa</button>
+                        </div>
                     </div>
                 </div>
 
@@ -146,6 +168,7 @@
     <script>
         const API_BASE_URL = 'http://localhost:3000/api';
         const PUB_META_KEY = 'publication_category_meta_v1';
+        const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
         const CATEGORIES = [
             { slug: 'cong-nghe-phan-mem', name: 'Công nghệ & Phần mềm' },
             { slug: 'tri-tue-nhan-tao', name: 'Trí tuệ nhân tạo (AI)' },
@@ -184,13 +207,98 @@
             return window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
         }
 
-        function getAuthHeaders() {
+        function getAuthHeaders(includeJson = true) {
             const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
             const me = getCurrentUser();
-            const headers = { 'Content-Type': 'application/json' };
+            const headers = {};
+            if (includeJson) headers['Content-Type'] = 'application/json';
             if (token) headers['Authorization'] = `Bearer ${token}`;
             if (me?.id != null) headers['x-user-id'] = String(me.id);
             return headers;
+        }
+
+        function triggerImageUpload(kind) {
+            const input = document.getElementById(kind === 'logo' ? 'pubLogoFile' : 'pubCoverFile');
+            if (input) input.click();
+        }
+
+        function syncImagePreview(kind) {
+            const isLogo = kind === 'logo';
+            const url = (document.getElementById(isLogo ? 'pubLogoUrl' : 'pubCoverUrl')?.value || '').trim();
+            const preview = document.getElementById(isLogo ? 'pubLogoPreview' : 'pubCoverPreview');
+            const clearBtn = document.getElementById(isLogo ? 'pubLogoClearBtn' : 'pubCoverClearBtn');
+            if (!preview || !clearBtn) return;
+
+            if (url) {
+                preview.src = url;
+                preview.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+            } else {
+                preview.removeAttribute('src');
+                preview.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+            }
+        }
+
+        function clearImageField(kind) {
+            const isLogo = kind === 'logo';
+            const urlInput = document.getElementById(isLogo ? 'pubLogoUrl' : 'pubCoverUrl');
+            const fileInput = document.getElementById(isLogo ? 'pubLogoFile' : 'pubCoverFile');
+            if (urlInput) urlInput.value = '';
+            if (fileInput) fileInput.value = '';
+            syncImagePreview(kind);
+        }
+
+        function readFileAsDataUrl(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function uploadImageToBackend(file, kind) {
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('folder', `publications/${kind}`);
+            try {
+                const res = await fetch(`${API_BASE_URL}/upload`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(false),
+                    body: formData,
+                    signal: AbortSignal.timeout(6000)
+                });
+                const json = await res.json().catch(() => null);
+                const uploadedUrl = json?.url || json?.data?.url || json?.path || '';
+                if (res.ok && uploadedUrl) return uploadedUrl;
+            } catch (_) {}
+            return readFileAsDataUrl(file);
+        }
+
+        async function handleImageFileChange(event, kind) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                Layout.showToast('Vui lòng chọn file ảnh hợp lệ.', 'warning');
+                event.target.value = '';
+                return;
+            }
+            if (file.size > MAX_IMAGE_BYTES) {
+                Layout.showToast('Ảnh tối đa 2MB.', 'warning');
+                event.target.value = '';
+                return;
+            }
+
+            try {
+                const finalUrl = await uploadImageToBackend(file, kind);
+                const input = document.getElementById(kind === 'logo' ? 'pubLogoUrl' : 'pubCoverUrl');
+                if (input) input.value = finalUrl;
+                syncImagePreview(kind);
+                Layout.showToast(kind === 'logo' ? 'Đã tải logo.' : 'Đã tải ảnh bìa.', 'success');
+            } catch (err) {
+                Layout.showToast(err?.message || 'Upload ảnh thất bại.', 'error');
+            }
         }
 
         function readCategoryMeta() {
@@ -508,6 +616,8 @@
                 const modal = document.getElementById('publicationModal');
                 const title = document.getElementById('pubModalTitle');
                 document.getElementById('pubEditId').value = id || '';
+                document.getElementById('pubLogoFile').value = '';
+                document.getElementById('pubCoverFile').value = '';
 
                 if (id) {
                     const pub = publications.find(p => String(p.id) === String(id));
@@ -529,6 +639,8 @@
                     renderCategorySelect('cong-nghe-phan-mem');
                 }
 
+                syncImagePreview('logo');
+                syncImagePreview('cover');
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
             });
@@ -692,3 +804,4 @@
     </script>
 </body>
 </html>
+

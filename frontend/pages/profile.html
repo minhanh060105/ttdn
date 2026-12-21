@@ -83,7 +83,10 @@
             <div class="space-y-3 text-xs">
                 <!-- Khu vực tải ảnh đại diện -->
                 <div class="flex items-center space-x-4 pb-2">
-                    <img id="editAvatarPreview" src="https://i.pravatar.cc/150" alt="Avatar preview" data-i18n-alt="upload.preview_alt" class="w-16 h-16 rounded-full object-cover border-2 border-borderDark flex-shrink-0 bg-darkBg">
+                    <div class="relative w-16 h-16 flex-shrink-0">
+                        <img id="editAvatarPreview" src="" alt="Avatar preview" class="hidden w-16 h-16 rounded-full object-cover border-2 border-borderDark">
+                        <span id="editAvatarPreviewFallback" class="w-16 h-16 rounded-full bg-cardBg border-2 border-borderDark text-gray-200 font-bold text-base flex items-center justify-center select-none">U</span>
+                    </div>
                     <div class="space-y-1.5 flex-1">
                         <label class="block text-gray-300 font-semibold" data-i18n="profile.avatar_label">Ảnh đại diện</label>
                         <div class="flex items-center gap-2 flex-wrap">
@@ -102,7 +105,7 @@
 
                 <div>
                     <label class="block text-gray-400 mb-1" data-i18n="profile.display_name">Tên hiển thị *</label>
-                    <input type="text" id="editDisplayName" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                    <input type="text" id="editDisplayName" oninput="syncAvatarPreviewFromInput(document.getElementById('editAvatarUrl')?.value || '')" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                 </div>
                 <div>
                     <label class="block text-gray-400 mb-1" data-i18n="profile.handle">Tên định danh (Handle) *</label>
@@ -209,11 +212,36 @@
         }
 
         function syncAvatarPreviewFromInput(val) {
-            const preview = document.getElementById('editAvatarPreview');
-            if (!preview) return;
+            const img = document.getElementById('editAvatarPreview');
+            const fb = document.getElementById('editAvatarPreviewFallback');
             const trimmed = String(val || '').trim();
-            const fallback = `https://i.pravatar.cc/150?u=${encodeURIComponent(currentProfileUser?.handle || 'user')}`;
-            preview.src = trimmed || fallback;
+            const label =
+                document.getElementById('editDisplayName')?.value ||
+                currentProfileUser?.display_name ||
+                currentProfileUser?.handle ||
+                'U';
+
+            if (fb) {
+                fb.textContent = Layout.getInitials(label);
+            }
+            if (!img) return;
+
+            if (!trimmed) {
+                img.removeAttribute('src');
+                img.classList.add('hidden');
+                fb?.classList.remove('hidden');
+                return;
+            }
+
+            img.onload = () => {
+                img.classList.remove('hidden');
+                fb?.classList.add('hidden');
+            };
+            img.onerror = () => {
+                img.classList.add('hidden');
+                fb?.classList.remove('hidden');
+            };
+            img.src = trimmed;
         }
 
         function clearAvatarPreview() {
@@ -267,7 +295,7 @@
 
                     const base64Url = canvas.toDataURL('image/jpeg', 0.8);
                     document.getElementById('editAvatarUrl').value = base64Url;
-                    document.getElementById('editAvatarPreview').src = base64Url;
+                    syncAvatarPreviewFromInput(base64Url);
                     Layout.showToast(tr('profile.avatar_selected_toast', {}, 'Avatar selected. Click "Save changes" to update.'), 'info');
                 };
                 img.onerror = () => {
@@ -476,12 +504,19 @@
             const isFollowing = !!currentFollowStats.is_following;
 
             const roleId = Number(user.role_id || 3);
-            const avatar = user.avatar_url || `https://i.pravatar.cc/150?u=${encodeURIComponent(user.handle || 'user')}`;
+            const avatarHtml = Layout.renderAvatar({
+                src: user.avatar_url,
+                name: user.display_name,
+                handle: user.handle,
+                sizeClass: 'w-20 h-20',
+                textClass: 'text-xl',
+                imgExtraClass: 'border-2 shadow-lg'
+            });
 
             headerBox.innerHTML = `
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
                     <div class="flex items-start sm:items-center space-x-4">
-                        <img src="${Layout.escapeHtml(avatar)}" alt="${Layout.escapeHtml(user.display_name || user.handle)}" class="w-20 h-20 rounded-full object-cover border-2 border-borderDark shadow-lg flex-shrink-0">
+                        ${avatarHtml}
                         <div class="space-y-1">
                             <div class="flex items-center space-x-2 flex-wrap">
                                 <h1 class="text-xl sm:text-2xl font-bold text-white">${Layout.escapeHtml(user.display_name || user.handle)}</h1>
@@ -599,10 +634,17 @@
                 body.innerHTML = users.map(u => {
                     const isMe = me && String(me.id) === String(u.id);
                     const following = !!u.is_following;
+                    const avatarHtml = Layout.renderAvatar({
+                        src: u.avatar_url,
+                        name: u.display_name,
+                        handle: u.handle,
+                        sizeClass: 'w-10 h-10',
+                        textClass: 'text-xs'
+                    });
                     return `
                         <div class="flex items-center justify-between gap-3 bg-darkBg border border-borderDark rounded-xl p-3">
                             <a href="profile.html?handle=${encodeURIComponent(u.handle)}" class="flex items-center space-x-3 min-w-0 flex-1">
-                                <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150?img=12')}" alt="${Layout.escapeHtml(tr('profile.avatar_alt', {}, 'Avatar'))}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
+                                ${avatarHtml}
                                 <div class="min-w-0">
                                     <p class="font-bold text-white truncate">${Layout.escapeHtml(u.display_name)}</p>
                                     <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
@@ -732,11 +774,18 @@
 
                 container.innerHTML = allNotes.map(note => {
                     const noteReactions = (MockData.reactions || []).filter(r => r.target_type === 'note' && r.note_id == note.id);
+                    const avatarHtml = Layout.renderAvatar({
+                        src: currentProfileUser.avatar_url,
+                        name: currentProfileUser.display_name,
+                        handle: currentProfileUser.handle,
+                        sizeClass: 'w-8 h-8',
+                        textClass: 'text-[11px]'
+                    });
                     return `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center space-x-2.5">
-                                    <img src="${Layout.escapeHtml(currentProfileUser.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(tr('profile.avatar_alt', {}, 'Avatar'))}" class="w-8 h-8 rounded-full object-cover">
+                                    ${avatarHtml}
                                     <div>
                                         <p class="font-bold text-xs text-white">${Layout.escapeHtml(currentProfileUser.display_name)}</p>
                                         <span class="text-[10px] text-gray-500">${Layout.formatDate(note.created_at)}</span>
@@ -772,7 +821,7 @@
             const newName = document.getElementById('editDisplayName').value.trim();
             const newHandle = document.getElementById('editHandle').value.trim();
             const newBio = document.getElementById('editBio').value.trim();
-            const newAvatar = document.getElementById('editAvatarUrl').value.trim();
+            const newAvatar = document.getElementById('editAvatarUrl').value.trim() || null;
             const currentHandle = currentProfileUser.handle;
 
             if (!newName || !newHandle) {
@@ -803,7 +852,7 @@
                         display_name: updated.display_name ?? newName,
                         handle: updated.handle ?? newHandle,
                         bio: updated.bio ?? newBio,
-                        avatar_url: updated.avatar_url ?? newAvatar
+                        avatar_url: updated.avatar_url !== undefined ? updated.avatar_url : newAvatar
                     };
                     localStorage.setItem('auth_user', JSON.stringify(updatedUser));
                     localStorage.setItem('userHandle', updatedUser.handle);

@@ -31,6 +31,53 @@ window.Layout = (function () {
         return 'review';
     }
 
+    function getInitials(nameOrHandle = '') {
+        const clean = String(nameOrHandle || '').trim();
+        if (!clean) return 'U';
+        const parts = clean.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) {
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+        return clean.slice(0, 2).toUpperCase();
+    }
+
+    function renderAvatar(options = {}) {
+        const {
+            src = '',
+            name = '',
+            handle = '',
+            sizeClass = 'w-10 h-10',
+            textClass = 'text-xs',
+            imgExtraClass = '',
+            wrapperClass = ''
+        } = options || {};
+
+        const url = String(src || '').trim();
+        const label = escapeHtml(name || handle || 'User');
+        const initials = escapeHtml(getInitials(name || handle));
+
+        const fallbackHtml = `
+            <span data-avatar-fallback
+                  class="${sizeClass} rounded-full bg-cardBg border border-borderDark text-gray-200 font-bold ${textClass} flex items-center justify-center flex-shrink-0 select-none ${url ? 'hidden' : ''}">
+                ${initials}
+            </span>
+        `;
+
+        const imgHtml = url
+            ? `
+                <img src="${escapeHtml(url)}"
+                     alt="${label}"
+                     class="${sizeClass} rounded-full object-cover border border-borderDark flex-shrink-0 ${imgExtraClass}"
+                     onerror="this.classList.add('hidden'); const fb = this.parentElement?.querySelector('[data-avatar-fallback]'); if (fb) fb.classList.remove('hidden');">
+            `
+            : '';
+
+        if (wrapperClass) {
+            return `<span class="inline-flex flex-shrink-0 ${wrapperClass}">${imgHtml}${fallbackHtml}</span>`;
+        }
+        return `${imgHtml}${fallbackHtml}`;
+    }
+
     window.NotificationsUI = (() => {
         const BASE = 'http://localhost:3000/notifications';
         const SEEN_KEY = 'seen_notification_ids';
@@ -155,22 +202,29 @@ window.Layout = (function () {
             const badge = getTypeBadge(item.type);
             const idStr = String(item.id ?? '');
             const timeLabel = formatRelativeTime(item.created_at);
+            const actorName = item.actor_name || tNotif('notif.system', {}, 'Hệ thống');
+            const avatarHtml = renderAvatar({
+                src: item.actor_avatar_url || item.avatar_url || '',
+                name: actorName,
+                handle: item.actor_handle || '',
+                sizeClass: 'w-12 h-12',
+                textClass: 'text-sm',
+                imgExtraClass: 'border-[#3a3b3c]'
+            });
 
             return `
                 <a href="${Layout.escapeHtml(item.target_url || 'index.html')}"
                    onclick="NotificationsUI.markOneRead('${Layout.escapeHtml(idStr)}')"
                    class="flex items-start gap-3 px-2.5 py-2 rounded-xl hover:bg-[#3a3b3c] transition ${unread ? 'bg-[#2e3033]/60' : ''}">
                     <div class="relative flex-shrink-0">
-                        <img src="${Layout.escapeHtml(item.actor_avatar || 'https://i.pravatar.cc/150')}"
-                             alt="${Layout.escapeHtml(item.actor_name || tNotif('notif.member', {}, 'Thành viên'))}"
-                             class="w-12 h-12 rounded-full object-cover border border-[#3a3b3c]">
+                        ${avatarHtml}
                         <span class="w-6 h-6 rounded-full ${badge.bg} border-2 border-[#242526] flex items-center justify-center absolute -bottom-0.5 -right-0.5 text-white text-[10px]">
                             <i class="${badge.icon}"></i>
                         </span>
                     </div>
                     <div class="flex-1 min-w-0 pr-1">
                         <p class="text-[13px] leading-snug ${unread ? 'text-gray-100' : 'text-gray-300'} line-clamp-3">
-                            <strong class="font-semibold text-white">${Layout.escapeHtml(item.actor_name || tNotif('notif.system', {}, 'Hệ thống'))}</strong>
+                            <strong class="font-semibold text-white">${Layout.escapeHtml(actorName)}</strong>
                             ${item.actor_handle ? `<span class="text-gray-400"> @${Layout.escapeHtml(item.actor_handle)}</span>` : ''}
                             ${Layout.escapeHtml(item.message || '')}
                         </p>
@@ -374,7 +428,6 @@ window.Layout = (function () {
         };
     })();
 
-    // 1. Quản lý Trạng thái & Vai trò (ưu tiên role_id thật từ auth_user / MySQL)
     function getDemoRole() {
         const isLoggedInFlag = localStorage.getItem('isLoggedIn') === 'true';
         const savedUser = readStoredUser();
@@ -962,7 +1015,13 @@ window.Layout = (function () {
                     </div>
                     <div class="relative group" id="headerUserDropdownWrap">
                         <div class="flex items-center space-x-2 cursor-pointer py-1" onclick="event.stopPropagation(); document.getElementById('notifDropdownPopover')?.classList.add('hidden'); document.getElementById('headerUserDropdown')?.classList.toggle('hidden')">
-                            <img src="${user.avatar_url || 'https://i.pravatar.cc/150'}" alt="${Layout.escapeHtml(user.display_name)}" class="w-7 h-7 rounded-full object-cover border border-borderDark">
+                            ${renderAvatar({
+                                src: user.avatar_url,
+                                name: user.display_name,
+                                handle: user.handle,
+                                sizeClass: 'w-7 h-7',
+                                textClass: 'text-[10px]'
+                            })}
                             <span class="text-xs text-white font-medium hidden sm:inline max-w-[100px] truncate">${Layout.escapeHtml(user.display_name)}</span>
                             <i class="fa-solid fa-chevron-down text-[10px] text-gray-400"></i>
                         </div>
@@ -1382,6 +1441,8 @@ window.Layout = (function () {
         formatDate,
         formatNumber,
         escapeHtml,
+        getInitials,
+        renderAvatar,
         renderHeader,
         renderSidebar,
         renderAdminSidebar,
@@ -1395,3 +1456,5 @@ window.Layout = (function () {
         basePath
     };
 })();
+
+

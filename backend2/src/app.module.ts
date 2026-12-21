@@ -17,7 +17,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ReportsModule } from './reports/reports.module';
 import { PublicationsModule } from './publications/publications.module';
 import { CategoriesModule } from './categories/categories.module';
-
+import { TagsModule } from './tags/tags.module';
 
 @Module({
   imports: [
@@ -46,6 +46,7 @@ import { CategoriesModule } from './categories/categories.module';
     ReportsModule,
     PublicationsModule,
     CategoriesModule,
+    TagsModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

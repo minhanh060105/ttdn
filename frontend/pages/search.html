@@ -36,7 +36,7 @@
             <div class="space-y-5">
                 <div>
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-white mb-1.5" data-i18n="search.title">Tìm kiếm & Khám phá</h1>
-                    <p class="text-xs sm:text-sm text-gray-400" data-i18n="search.subtitle">Khám phá các bài phân tích chuyên sâu, tác giả và chủ đề nổi bật trên toàn hệ thống.</p>
+                    <p class="text-xs sm:text-sm text-gray-400" data-i18n="search.subtitle">Tìm kiếm bài viết theo từ khóa, tác giả và các thẻ chủ đề (tags).</p>
                 </div>
 
                 <div class="relative">
@@ -45,18 +45,32 @@
                     <button type="button" onclick="executeSearch()" class="absolute right-2 top-2 bg-substackOrange hover:bg-substackOrangeHover text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition shadow" data-i18n="common.search">Tìm kiếm</button>
                 </div>
 
+                <!-- Lọc chính theo TAGS -->
                 <div class="space-y-2">
-                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-500 block" data-i18n="home.categories_label">Danh mục:</span>
-                    <div id="searchCategoryChips" class="flex flex-wrap gap-2 text-xs"></div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5" data-i18n="search.tags_label">
+                            <i class="fa-solid fa-hashtag text-substackOrange"></i> Thẻ chủ đề (Tags):
+                        </span>
+                        <button type="button" id="clearTagBtn" onclick="toggleTagFilter(null)" class="hidden text-[11px] text-substackOrange hover:underline">
+                            Xóa bộ lọc tag
+                        </button>
+                    </div>
+                    <div id="searchTagChips" class="flex flex-wrap gap-2 text-xs"></div>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-borderDark pb-3">
                     <div id="searchResultStats" class="text-xs text-gray-400 font-medium" data-i18n="search.result_all">Đang hiển thị tất cả bài viết đã xuất bản</div>
                     <div class="flex flex-wrap items-center gap-3 text-xs">
                         <div class="flex items-center space-x-1.5">
-                            <span class="text-gray-500" data-i18n="search.tags_label">Chủ đề:</span>
+                            <span class="text-gray-500">Tag:</span>
                             <select id="tagSelect" onchange="onTagSelectChange(this.value)" class="bg-cardBg border border-borderDark rounded-lg px-2.5 py-1 text-gray-300 focus:outline-none focus:border-substackOrange">
-                                <option value="">Tất cả chủ đề</option>
+                                <option value="">Tất cả tags</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-1.5">
+                            <span class="text-gray-500" data-i18n="home.categories_label">Danh mục:</span>
+                            <select id="categorySelect" onchange="onCategorySelectChange(this.value)" class="bg-cardBg border border-borderDark rounded-lg px-2.5 py-1 text-gray-300 focus:outline-none focus:border-substackOrange">
+                                <option value="">Tất cả danh mục</option>
                             </select>
                         </div>
                         <div class="flex items-center space-x-1.5">
@@ -103,6 +117,19 @@
         let allTags = [];
         let allPosts = [];
 
+        function tr(key, params, fallback) {
+            return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function normalizeSlug(v = '') {
+            return String(v)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
         function getPostViews(post) {
             return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
         }
@@ -116,15 +143,16 @@
                 const urlParams = new URLSearchParams(window.location.search);
                 const initialQuery = urlParams.get('q') || '';
                 const initialSort = urlParams.get('sort') || 'newest';
-                selectedTagSlug = urlParams.get('tag') || null;
+                selectedTagSlug = urlParams.get('tag') || urlParams.get('tags') || null;
                 selectedCategorySlug = urlParams.get('category') || null;
 
                 if (initialQuery) document.getElementById('searchInput').value = initialQuery;
                 if (['newest', 'popular'].includes(initialSort)) document.getElementById('sortSelect').value = initialSort;
 
                 await loadSearchData();
+                renderTagChips();
                 renderTagOptions();
-                renderCategoryChips();
+                renderCategoryOptions();
                 executeSearch(false);
 
                 document.getElementById('searchInput').addEventListener('keydown', (e) => {
@@ -162,44 +190,97 @@
                 const mockCats = (window.MockData?.categories || []).filter(c => c.is_active !== false);
                 allCategories = mockCats.length > 0 ? mockCats : FALLBACK_CATEGORIES;
             }
-            if (allTags.length === 0) allTags = window.MockData?.tags || [];
-            if (allPosts.length === 0) allPosts = (window.MockData?.posts || []).filter(p => p.status === 'published' && !p.deleted_at);
+            if (allTags.length === 0) {
+                const mockTags = window.MockData?.tags || [];
+                if (mockTags.length > 0) {
+                    allTags = mockTags;
+                } else {
+                    const map = new Map();
+                    for (const p of allPosts) {
+                        for (const t of (Array.isArray(p.tags) ? p.tags : [])) {
+                            const slug = t.slug || normalizeSlug(t.name);
+                            if (slug && !map.has(slug)) map.set(slug, { id: t.id ?? slug, slug, name: t.name || slug });
+                        }
+                    }
+                    allTags = Array.from(map.values());
+                }
+            }
+            if (allPosts.length === 0) {
+                allPosts = (window.MockData?.posts || []).filter(p => p.status === 'published' && !p.deleted_at);
+            }
+        }
+
+        function tagChipClass(slug) {
+            return slug === selectedTagSlug
+                ? 'px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white transition font-medium'
+                : 'px-3.5 py-1.5 rounded-full border border-borderDark bg-cardBg text-gray-300 hover:border-substackOrange transition font-medium';
+        }
+
+        function renderTagChips() {
+            const container = document.getElementById('searchTagChips');
+            const clearBtn = document.getElementById('clearTagBtn');
+            if (!container) return;
+
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', !selectedTagSlug);
+            }
+
+            container.innerHTML = `
+                <button type="button" onclick="toggleTagFilter(null)" class="${tagChipClass(null)}">
+                    ${Layout.escapeHtml(tr('common.all', {}, 'Tất cả'))}
+                </button>
+                ${allTags.map(t => `
+                    <button type="button" onclick="toggleTagFilter('${Layout.escapeHtml(t.slug)}')" class="${tagChipClass(t.slug)}">
+                        # ${Layout.escapeHtml(t.name)}
+                    </button>
+                `).join('')}
+            `;
+        }
+
+        function toggleTagFilter(slug) {
+            selectedTagSlug = (selectedTagSlug === slug) ? null : slug;
+            renderTagChips();
+            renderTagOptions();
+            executeSearch();
         }
 
         function renderTagOptions() {
             const select = document.getElementById('tagSelect');
             if (!select) return;
             select.innerHTML = `
-                <option value="">${Layout.escapeHtml(I18n.t('common.all'))}</option>
+                <option value="">${Layout.escapeHtml(tr('common.all', {}, 'Tất cả'))}</option>
                 ${allTags.map(t => `<option value="${Layout.escapeHtml(t.slug)}" ${selectedTagSlug === t.slug ? 'selected' : ''}># ${Layout.escapeHtml(t.name)}</option>`).join('')}
             `;
         }
 
         function onTagSelectChange(slug) {
             selectedTagSlug = slug || null;
+            renderTagChips();
             executeSearch();
         }
 
-        function categoryChipClass(slug) {
-            return slug === selectedCategorySlug
-                ? 'px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white transition font-medium'
-                : 'px-3.5 py-1.5 rounded-full border border-borderDark bg-cardBg text-gray-300 hover:border-substackOrange transition font-medium';
-        }
-
-        function renderCategoryChips() {
-            const container = document.getElementById('searchCategoryChips');
-            if (!container) return;
+        function renderCategoryOptions() {
+            const select = document.getElementById('categorySelect');
+            if (!select) return;
             const activeCategories = allCategories.filter(c => c.is_active !== false && c.is_active !== 0);
-            container.innerHTML = `
-                <button type="button" onclick="toggleCategoryFilter(null)" class="${categoryChipClass(null)}">${Layout.escapeHtml(I18n.t('common.all_categories'))}</button>
-                ${activeCategories.map(c => `<button type="button" onclick="toggleCategoryFilter('${Layout.escapeHtml(c.slug)}')" class="${categoryChipClass(c.slug)}">${Layout.escapeHtml(c.name)}</button>`).join('')}
+            select.innerHTML = `
+                <option value="">${Layout.escapeHtml(tr('common.all_categories', {}, 'Tất cả danh mục'))}</option>
+                ${activeCategories.map(c => `<option value="${Layout.escapeHtml(c.slug)}" ${selectedCategorySlug === c.slug ? 'selected' : ''}>${Layout.escapeHtml(c.name)}</option>`).join('')}
             `;
         }
 
-        function toggleCategoryFilter(slug) {
-            selectedCategorySlug = slug;
-            renderCategoryChips();
+        function onCategorySelectChange(slug) {
+            selectedCategorySlug = slug || null;
             executeSearch();
+        }
+
+        function syncSearchUrl(query, sortBy) {
+            const url = new URL(window.location.href);
+            if (query) url.searchParams.set('q', query); else url.searchParams.delete('q');
+            if (selectedTagSlug) url.searchParams.set('tag', selectedTagSlug); else url.searchParams.delete('tag');
+            if (selectedCategorySlug) url.searchParams.set('category', selectedCategorySlug); else url.searchParams.delete('category');
+            if (sortBy && sortBy !== 'newest') url.searchParams.set('sort', sortBy); else url.searchParams.delete('sort');
+            window.history.replaceState({}, '', url.toString());
         }
 
         function executeSearch(resetPage = true) {
@@ -225,6 +306,7 @@
 
             const query = (searchInputEl.value || '').trim().toLowerCase();
             const sortBy = document.getElementById('sortSelect').value;
+            syncSearchUrl(query, sortBy);
 
             if (state === 'loading') {
                 if (paginationBar) paginationBar.innerHTML = '';
@@ -245,18 +327,24 @@
                 results = [];
             } else {
                 if (selectedTagSlug) {
-                    const tagObj = allTags.find(t => t.slug === selectedTagSlug);
-                    if (tagObj) {
-                        results = results.filter(p => {
-                            if (Array.isArray(p.tags)) return p.tags.some(pt => pt.slug === selectedTagSlug || pt.id === tagObj.id || pt.name === tagObj.name);
-                            const postIdsWithTag = (window.MockData?.post_tags || []).filter(pt => pt.tag_id === tagObj.id).map(pt => pt.post_id);
-                            return postIdsWithTag.includes(p.id);
-                        });
-                    }
+                    const targetSlug = normalizeSlug(selectedTagSlug);
+                    const tagObj = allTags.find(t => t.slug === selectedTagSlug || normalizeSlug(t.slug) === targetSlug);
+                    results = results.filter(p => {
+                        if (Array.isArray(p.tags)) {
+                            return p.tags.some(pt =>
+                                pt.slug === selectedTagSlug ||
+                                normalizeSlug(pt.slug) === targetSlug ||
+                                (tagObj && (pt.id === tagObj.id || normalizeSlug(pt.name) === normalizeSlug(tagObj.name)))
+                            );
+                        }
+                        if (!tagObj) return false;
+                        const postIdsWithTag = (window.MockData?.post_tags || []).filter(pt => pt.tag_id === tagObj.id).map(pt => pt.post_id);
+                        return postIdsWithTag.includes(p.id);
+                    });
                 }
 
                 if (selectedCategorySlug) {
-                    const catObj = allCategories.find(c => c.slug === selectedCategorySlug);
+                    const catObj = allCategories.find(c => c.slug === selectedCategorySlug || normalizeSlug(c.slug) === normalizeSlug(selectedCategorySlug));
                     if (catObj) {
                         results = results.filter(p =>
                             Number(p.category_id) === Number(catObj.id) ||
@@ -271,8 +359,13 @@
                     results = results.filter(p => {
                         const authorName = String(p.author?.display_name || p.author_name || '').toLowerCase();
                         const authorHandle = String(p.author?.handle || p.author_handle || '').toLowerCase();
+                        const tagNames = (Array.isArray(p.tags) ? p.tags : []).map(t => String(t.name || '').toLowerCase()).join(' ');
                         const textBody = Sanitize.text(p.content_html || p.content || '').toLowerCase();
-                        return String(p.title || '').toLowerCase().includes(query) || textBody.includes(query) || authorName.includes(query) || authorHandle.includes(query);
+                        return String(p.title || '').toLowerCase().includes(query)
+                            || textBody.includes(query)
+                            || authorName.includes(query)
+                            || authorHandle.includes(query)
+                            || tagNames.includes(query);
                     });
                 }
 
@@ -301,17 +394,25 @@
                 onPageChange: (pagedResults) => {
                     container.innerHTML = pagedResults.map(post => {
                         const authorName = post.author?.display_name || post.author_name || I18n.t('common.author');
-                        const authorAvatar = post.author?.avatar_url || post.author_avatar || 'https://i.pravatar.cc/150';
+                        const authorHandle = post.author?.handle || post.author_handle || '';
+                        const authorAvatar = post.author?.avatar_url || post.author_avatar || '';
                         const excerpt = Sanitize.text(post.content_html || post.content || '');
                         const postCategory = post.category || allCategories.find(c => Number(c.id) === Number(post.category_id)) || null;
                         const postTags = Array.isArray(post.tags) ? post.tags : [];
                         const views = getPostViews(post);
+                        const avatarHtml = Layout.renderAvatar({
+                            src: authorAvatar,
+                            name: authorName,
+                            handle: authorHandle,
+                            sizeClass: 'w-7 h-7',
+                            textClass: 'text-[10px]'
+                        });
 
                         return `
                             <div class="bg-sidebarBg border border-borderDark hover:border-gray-600 rounded-2xl p-4 sm:p-5 transition shadow-sm flex flex-col justify-between space-y-3">
                                 <div class="space-y-3">
                                     <div class="flex items-center space-x-2.5">
-                                        <img src="${Layout.escapeHtml(authorAvatar)}" alt="${Layout.escapeHtml(authorName)}" class="w-7 h-7 rounded-full object-cover flex-shrink-0">
+                                        ${avatarHtml}
                                         <span class="text-xs font-bold text-white truncate">${Layout.escapeHtml(authorName)}</span>
                                         <span class="text-xs text-gray-500">•</span>
                                         <span class="text-[11px] text-gray-400 flex-shrink-0">${Layout.formatDate(post.published_at || post.created_at)}</span>
@@ -323,8 +424,8 @@
                                 </div>
                                 <div class="flex items-center justify-between text-xs text-gray-400 pt-2 border-t border-borderDark/60">
                                     <div class="flex items-center gap-1.5 flex-wrap">
+                                        ${postTags.slice(0, 3).map(t => `<button type="button" onclick="toggleTagFilter('${Layout.escapeHtml(t.slug || normalizeSlug(t.name))}')" class="bg-cardBg hover:border-substackOrange border border-borderDark px-2 py-0.5 rounded-full text-[10px] text-gray-300 transition"># ${Layout.escapeHtml(t.name)}</button>`).join('')}
                                         ${postCategory ? `<span class="bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full text-[10px] text-substackOrange font-semibold"><i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(postCategory.name)}</span>` : ''}
-                                        ${postTags.slice(0, 2).map(t => `<span class="bg-cardBg border border-borderDark px-2 py-0.5 rounded-full text-[10px] text-gray-300"># ${Layout.escapeHtml(t.name)}</span>`).join('')}
                                     </div>
                                     <span class="text-[11px] text-gray-500 flex-shrink-0 tabular-nums"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(views)}</span>
                                 </div>
@@ -339,10 +440,13 @@
             document.getElementById('searchInput').value = '';
             selectedTagSlug = null;
             selectedCategorySlug = null;
+            renderTagChips();
             renderTagOptions();
-            renderCategoryChips();
+            renderCategoryOptions();
             executeSearch();
         }
     </script>
 </body>
 </html>
+
+

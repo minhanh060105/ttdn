@@ -164,7 +164,7 @@
                     </div>
                 </div>
 
-                <!-- Tags -->
+                <!-- Tags (lấy từ DB qua API) -->
                 <div class="bg-sidebarBg p-4 rounded-2xl border border-borderDark space-y-2">
                     <label class="block text-xs font-bold uppercase tracking-wider text-gray-400" data-i18n="editor.tags_label">Gắn thẻ chủ đề (chọn nhiều)</label>
                     <div id="editorTagCheckboxes" class="flex flex-wrap gap-2 text-xs"></div>
@@ -237,6 +237,7 @@
     <script>
         const LOCAL_DRAFTS_KEY = 'substack_editor_local_drafts_v1';
         const API_BASE_URL = 'http://localhost:3000/api';
+        const API_ORIGIN = 'http://localhost:3000';
         const FALLBACK_LANGUAGES = [
             { id: 1, name: 'Tiếng Việt', code: 'vi', is_active: true },
             { id: 2, name: 'English', code: 'en', is_active: true }
@@ -250,23 +251,24 @@
             { id: 6, slug: 'van-hoa-doi-song', name: 'Văn hóa & Đời sống' }
         ];
         const FALLBACK_TAGS = [
-            { id: 1, name: 'AI & LLM' },
-            { id: 2, name: 'Node.js & NestJS' },
-            { id: 3, name: 'Database & SQL' },
-            { id: 4, name: 'Frontend & UI' },
-            { id: 5, name: 'Cloud & DevOps' },
-            { id: 6, name: 'Bảo mật' },
-            { id: 7, name: 'Kiểm duyệt nội dung' },
-            { id: 8, name: 'Sản phẩm' },
-            { id: 9, name: 'Khởi nghiệp' },
-            { id: 10, name: 'Kinh tế vĩ mô' },
-            { id: 11, name: 'An sinh & Xã hội' },
-            { id: 12, name: 'Sự nghiệp & Học tập' }
+            { id: 1, name: 'AI & LLM', slug: 'ai-llm' },
+            { id: 2, name: 'Node.js & NestJS', slug: 'nodejs-nestjs' },
+            { id: 3, name: 'Database & SQL', slug: 'database-sql' },
+            { id: 4, name: 'Frontend & UI', slug: 'frontend-ui' },
+            { id: 5, name: 'Cloud & DevOps', slug: 'cloud-devops' },
+            { id: 6, name: 'Bảo mật', slug: 'bao-mat' },
+            { id: 7, name: 'Kiểm duyệt nội dung', slug: 'kiem-duyet-noi-dung' },
+            { id: 8, name: 'Sản phẩm', slug: 'san-pham' },
+            { id: 9, name: 'Khởi nghiệp', slug: 'khoi-nghiep' },
+            { id: 10, name: 'Kinh tế vĩ mô', slug: 'kinh-te-vi-mo' },
+            { id: 11, name: 'An sinh & Xã hội', slug: 'an-sinh-xa-hoi' },
+            { id: 12, name: 'Sự nghiệp & Học tập', slug: 'su-nghiep-hoc-tap' }
         ];
 
         let editingPostId = null;
         let editingPostData = null;
         let selectedTagIds = [];
+        let loadedTags = [...FALLBACK_TAGS];
         let currentPageTab = 'write';
         let loadedCategories = [...FALLBACK_CATEGORIES];
         let loadedLanguages = [...FALLBACK_LANGUAGES];
@@ -318,9 +320,11 @@
                 Layout.renderBottomNav('create', 'appBottomNav');
 
                 renderLanguages(true);
-                await loadCategoriesForEditor();
-                renderTagCheckboxes();
-                await loadMyPublicationsForEditor();
+                await Promise.all([
+                    loadCategoriesForEditor(),
+                    loadTagsForEditor(),
+                    loadMyPublicationsForEditor()
+                ]);
                 await checkEditMode();
                 updateWordStats();
                 renderLocalDrafts();
@@ -376,6 +380,43 @@
             select.innerHTML = list.map(c =>
                 `<option value="${Layout.escapeHtml(String(c.slug || c.id))}" data-category-id="${Number(c.id)}">${Layout.escapeHtml(c.name)}</option>`
             ).join('');
+        }
+
+        async function loadTagsForEditor() {
+            const container = document.getElementById('editorTagCheckboxes');
+            if (container) {
+                container.innerHTML = '<span class="text-xs text-gray-500">Đang tải thẻ chủ đề...</span>';
+            }
+
+            let list = [];
+            for (const url of [`${API_BASE_URL}/tags`, `${API_ORIGIN}/tags`]) {
+                try {
+                    const res = await fetch(url, {
+                        cache: 'no-store',
+                        signal: AbortSignal.timeout(3000)
+                    });
+                    const json = await res.json().catch(() => null);
+                    const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                    if (res.ok && rows.length > 0) {
+                        list = rows;
+                        break;
+                    }
+                } catch (_) {}
+            }
+
+            if (list.length === 0) {
+                list = (window.MockData?.tags && window.MockData.tags.length > 0)
+                    ? window.MockData.tags
+                    : FALLBACK_TAGS;
+            }
+
+            loadedTags = list.map(t => ({
+                id: Number(t.id),
+                name: String(t.name || t.slug || ''),
+                slug: String(t.slug || '')
+            })).filter(t => Number.isInteger(t.id) && t.id > 0 && t.name);
+
+            renderTagCheckboxes();
         }
 
         async function loadMyPublicationsForEditor() {
@@ -463,6 +504,7 @@
             const user = Layout.getCurrentUser();
             const catSelect = document.getElementById('postGroupSelect');
             const catName = catSelect?.options[catSelect.selectedIndex]?.text || '';
+            const chosenTags = loadedTags.filter(t => selectedTagIds.includes(Number(t.id)));
 
             container.innerHTML = `
                 <div class="space-y-2">
@@ -482,6 +524,11 @@
                 <div class="prose prose-invert max-w-none text-sm sm:text-base text-gray-200 leading-relaxed">
                     ${content}
                 </div>
+                ${chosenTags.length ? `
+                    <div class="flex flex-wrap gap-2 pt-3 border-t border-borderDark">
+                        ${chosenTags.map(t => `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-cardBg text-substackOrange border border-borderDark">#${Layout.escapeHtml(t.name)}</span>`).join('')}
+                    </div>
+                ` : ''}
             `;
         }
 
@@ -550,10 +597,8 @@
             handleCoverUrlChange(draft.cover_image || '');
             document.getElementById('postContent').value = draft.content_html || '';
 
-            selectedTagIds = Array.isArray(draft.tag_ids) ? [...draft.tag_ids] : [];
-            document.querySelectorAll('#editorTagCheckboxes input').forEach(cb => {
-                cb.checked = selectedTagIds.includes(parseInt(cb.value, 10));
-            });
+            selectedTagIds = Array.isArray(draft.tag_ids) ? draft.tag_ids.map(Number).filter(n => n > 0) : [];
+            renderTagCheckboxes();
 
             updateWordStats();
             switchPageTab('write');
@@ -639,22 +684,30 @@
         function renderTagCheckboxes() {
             const container = document.getElementById('editorTagCheckboxes');
             if (!container) return;
-            const tags = (window.MockData?.tags && window.MockData.tags.length > 0)
-                ? window.MockData.tags
-                : FALLBACK_TAGS;
-            container.innerHTML = tags.map(t => `
-                <label class="flex items-center space-x-1.5 px-3 py-1.5 bg-cardBg border border-borderDark rounded-xl cursor-pointer hover:border-substackOrange transition">
-                    <input type="checkbox" value="${t.id}" onchange="handleTagToggle(${t.id}, this.checked)" class="rounded text-substackOrange bg-darkBg border-borderDark">
-                    <span class="text-gray-300"># ${Layout.escapeHtml(t.name)}</span>
-                </label>
-            `).join('');
+
+            if (!loadedTags.length) {
+                container.innerHTML = '<span class="text-xs text-gray-500">Không có thẻ chủ đề nào trong cơ sở dữ liệu.</span>';
+                return;
+            }
+
+            container.innerHTML = loadedTags.map(t => {
+                const tagId = Number(t.id);
+                const checked = selectedTagIds.includes(tagId) ? 'checked' : '';
+                return `
+                    <label class="flex items-center space-x-1.5 px-3 py-1.5 bg-cardBg border border-borderDark rounded-xl cursor-pointer hover:border-substackOrange transition">
+                        <input type="checkbox" value="${tagId}" ${checked} onchange="handleTagToggle(${tagId}, this.checked)" class="rounded text-substackOrange bg-darkBg border-borderDark">
+                        <span class="text-gray-300"># ${Layout.escapeHtml(t.name)}</span>
+                    </label>
+                `;
+            }).join('');
         }
 
         function handleTagToggle(tagId, checked) {
+            const id = Number(tagId);
             if (checked) {
-                if (!selectedTagIds.includes(tagId)) selectedTagIds.push(tagId);
+                if (!selectedTagIds.includes(id)) selectedTagIds.push(id);
             } else {
-                selectedTagIds = selectedTagIds.filter(id => id !== tagId);
+                selectedTagIds = selectedTagIds.filter(x => x !== id);
             }
         }
 
@@ -719,13 +772,17 @@
                 handleCoverUrlChange(cover);
             }
 
-            const currentTags = (window.MockData?.post_tags || [])
+            const apiTagIds = Array.isArray(post.tags)
+                ? post.tags
+                    .map(t => Number(typeof t === 'object' ? t.id : t))
+                    .filter(n => Number.isInteger(n) && n > 0)
+                : [];
+            const fallbackTagIds = (window.MockData?.post_tags || [])
                 .filter(pt => String(pt.post_id) === String(post.id))
                 .map(pt => Number(pt.tag_id));
-            selectedTagIds = [...currentTags];
-            document.querySelectorAll('#editorTagCheckboxes input').forEach(cb => {
-                cb.checked = selectedTagIds.includes(parseInt(cb.value, 10));
-            });
+
+            selectedTagIds = apiTagIds.length > 0 ? apiTagIds : fallbackTagIds;
+            renderTagCheckboxes();
 
             if (post.status === 'rejected') {
                 document.getElementById('rejectedReasonBanner').classList.remove('hidden');
@@ -829,9 +886,7 @@
                 return;
             }
 
-            if (!coverImage) {
-                coverImage = `https://picsum.photos/seed/${slug || 'post'}/800/450`;
-            }
+           
 
             const payload = {
                 title,

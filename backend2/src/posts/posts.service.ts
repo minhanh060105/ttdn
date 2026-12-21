@@ -167,6 +167,116 @@ export class PostsService {
     }));
   }
 
+  private async attachTags<T extends { id?: string | number }>(items: T[]) {
+    const postIds = Array.from(
+      new Set(items.map((p) => String(p.id)).filter(Boolean)),
+    );
+
+    const tagsMap = new Map<
+      string,
+      Array<{ id: number; name: string; slug: string }>
+    >();
+
+    if (postIds.length > 0) {
+      const placeholders = postIds.map(() => '?').join(',');
+      const rows: Array<{
+        post_id: string | number;
+        tag_id: number;
+        name: string;
+        slug: string;
+      }> = await this.dataSource
+        .query(
+          `SELECT pt.post_id, t.id AS tag_id, t.name, t.slug
+           FROM post_tags pt
+           INNER JOIN tags t ON t.id = pt.tag_id
+           WHERE pt.post_id IN (${placeholders})
+           ORDER BY t.id ASC`,
+          postIds,
+        )
+        .catch(() => []);
+
+      for (const r of rows) {
+        const key = String(r.post_id);
+        if (!tagsMap.has(key)) tagsMap.set(key, []);
+        tagsMap.get(key)!.push({
+          id: Number(r.tag_id),
+          name: r.name,
+          slug: r.slug,
+        });
+      }
+    }
+
+    return items.map((p) => ({
+      ...p,
+      tags: tagsMap.get(String(p.id)) || [],
+    }));
+  }
+
+  private async syncPostTags(
+    postId: string | number,
+    rawTagIds?: unknown,
+    rawTags?: unknown,
+  ) {
+    if (rawTagIds === undefined && rawTags === undefined) return;
+
+    const idsFromInput = Array.isArray(rawTagIds)
+      ? rawTagIds
+          .map((v) => Number(v))
+          .filter((n) => Number.isInteger(n) && n > 0)
+      : [];
+
+    let resolvedIds = Array.from(new Set(idsFromInput));
+
+    if (resolvedIds.length === 0 && Array.isArray(rawTags) && rawTags.length > 0) {
+      const slugs = rawTags
+        .map((t) =>
+          typeof t === 'string'
+            ? t.trim().replace(/^#+/, '').toLowerCase()
+            : String(
+                (t as { slug?: string; name?: string })?.slug ||
+                  (t as { name?: string })?.name ||
+                  '',
+              )
+                .trim()
+                .replace(/^#+/, '')
+                .toLowerCase(),
+        )
+        .filter(Boolean);
+
+      if (slugs.length > 0) {
+        const placeholders = slugs.map(() => '?').join(',');
+        const rows: Array<{ id: number }> = await this.dataSource
+          .query(
+            `SELECT id FROM tags WHERE slug IN (${placeholders}) OR LOWER(name) IN (${placeholders})`,
+            [...slugs, ...slugs],
+          )
+          .catch(() => []);
+        resolvedIds = Array.from(new Set(rows.map((r) => Number(r.id))));
+      }
+    }
+
+    await this.dataSource.query('DELETE FROM `post_tags` WHERE `post_id` = ?', [
+      postId,
+    ]);
+
+    if (resolvedIds.length > 0) {
+      const placeholders = resolvedIds.map(() => '?').join(',');
+      const validRows: Array<{ id: number }> = await this.dataSource
+        .query(
+          `SELECT id FROM tags WHERE id IN (${placeholders})`,
+          resolvedIds,
+        )
+        .catch(() => []);
+
+      for (const row of validRows) {
+        await this.dataSource.query(
+          'INSERT IGNORE INTO `post_tags` (`post_id`, `tag_id`) VALUES (?, ?)',
+          [postId, Number(row.id)],
+        );
+      }
+    }
+  }
+
   async findFeed(
     actorUserId: number | null,
     mode: 'for_you' | 'following' | 'latest' = 'for_you',
@@ -263,7 +373,8 @@ export class PostsService {
       .sort((a, b) => b._score - a._score);
 
     const diversified = mode === 'latest' ? scored : this.diversifyByAuthor(scored);
-    const enriched = await this.attachAuthors(diversified);
+    const withAuthors = await this.attachAuthors(diversified);
+    const enriched = await this.attachTags(withAuthors);
 
     return {
       success: true,
@@ -330,7 +441,8 @@ export class PostsService {
     }
 
     const items = await qb.getMany();
-    const enriched = await this.attachAuthors(items);
+    const withAuthors = await this.attachAuthors(items);
+    const enriched = await this.attachTags(withAuthors);
     return { success: true, data: enriched };
   }
 
@@ -350,7 +462,8 @@ export class PostsService {
     }
 
     const items = await qb.getMany();
-    return { success: true, data: items };
+    const enriched = await this.attachTags(items);
+    return { success: true, data: enriched };
   }
 
   async create(
@@ -365,6 +478,8 @@ export class PostsService {
       category_id?: number | null;
       language_id?: number | null;
       publication_id?: number | string | null;
+      tag_ids?: number[];
+      tags?: Array<string | { id?: number; name?: string; slug?: string }>;
       status?: 'draft' | 'pending';
     },
   ) {
@@ -403,10 +518,13 @@ export class PostsService {
     });
 
     const saved = await this.postRepo.save(entity);
+    await this.syncPostTags(saved.id, dto.tag_ids, dto.tags);
+    const [enriched] = await this.attachTags([saved]);
+
     return {
       success: true,
       message: targetStatus === 'draft' ? 'Đã lưu bản nháp.' : 'Đã gửi bài viết chờ kiểm duyệt.',
-      data: saved,
+      data: enriched,
     };
   }
 
@@ -423,6 +541,8 @@ export class PostsService {
       category_id?: number | null;
       language_id?: number | null;
       publication_id?: number | string | null;
+      tag_ids?: number[];
+      tags?: Array<string | { id?: number; name?: string; slug?: string }>;
       status?: 'draft' | 'pending';
     },
   ) {
@@ -466,7 +586,10 @@ export class PostsService {
     }
 
     const saved = await this.postRepo.save(post);
-    return { success: true, message: 'Đã cập nhật bài viết.', data: saved };
+    await this.syncPostTags(saved.id, dto.tag_ids, dto.tags);
+    const [enriched] = await this.attachTags([saved]);
+
+    return { success: true, message: 'Đã cập nhật bài viết.', data: enriched };
   }
 
   async deleteMine(id: number, actor: Actor) {
@@ -506,7 +629,9 @@ export class PostsService {
       qb.andWhere('p.status = :status', { status });
     }
     const items = await qb.getMany();
-    return { success: true, data: items };
+    const withAuthors = await this.attachAuthors(items);
+    const enriched = await this.attachTags(withAuthors);
+    return { success: true, data: enriched };
   }
 
   async reviewPost(
@@ -635,7 +760,7 @@ export class PostsService {
         id: String(r.user_id),
         display_name: r.display_name || 'Thành viên',
         handle: r.handle || 'user',
-        avatar_url: r.avatar_url || 'https://i.pravatar.cc/150?img=12',
+        avatar_url: r.avatar_url || null,
       },
     }));
 
@@ -690,7 +815,7 @@ export class PostsService {
               id: String(r.user_id),
               display_name: r.display_name || 'Thành viên',
               handle: r.handle || 'user',
-              avatar_url: r.avatar_url || 'https://i.pravatar.cc/150?img=12',
+              avatar_url: r.avatar_url || null,
             },
           }
         : null,

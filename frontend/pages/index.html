@@ -51,7 +51,7 @@
             </div>
 
             <div id="quickCreateBox" class="bg-sidebarBg border border-borderDark rounded-2xl p-3.5 mb-6 hidden items-center space-x-3 shadow">
-                <img id="quickUserAvatar" src="https://i.pravatar.cc/150?u=hoanganh" alt="Avatar" class="w-9 h-9 rounded-full object-cover border border-borderDark">
+                <div id="quickUserAvatarWrap" class="flex-shrink-0"></div>
                 <div onclick="window.location.href='post-editor.html?new=true'" class="flex-1 bg-darkBg border border-borderDark hover:border-gray-500 rounded-full px-4 py-2 text-gray-400 text-xs sm:text-sm cursor-pointer transition" data-i18n="feed.composer_placeholder">
                     Hôm nay bạn muốn chia sẻ điều gì đến cộng đồng?
                 </div>
@@ -391,7 +391,13 @@
             const rowsHtml = nextSlice.map(u => `
                 <div data-suggested-row class="flex items-center justify-between gap-3 p-3 rounded-xl bg-darkBg border border-borderDark">
                     <a href="profile.html?handle=${encodeURIComponent(u.handle)}" class="flex items-center gap-3 min-w-0">
-                        <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
+                        ${Layout.renderAvatar({
+                            src: u.avatar_url,
+                            name: u.display_name,
+                            handle: u.handle,
+                            sizeClass: 'w-10 h-10',
+                            textClass: 'text-xs'
+                        })}
                         <div class="min-w-0">
                             <p class="font-bold text-white truncate hover:text-substackOrange transition">${Layout.escapeHtml(u.display_name || 'Tác giả')}</p>
                             <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle || 'user')} • <strong class="text-gray-200">${Number(u.posts_count || 0)}</strong> ${Layout.escapeHtml(tr('feed.posts_unit', {}, 'bài'))} • <strong class="text-gray-200">${Number(u.followers_count || 0)}</strong> ${Layout.escapeHtml(tr('feed.followers_unit', {}, 'theo dõi'))}</p>
@@ -606,7 +612,16 @@
                 guestBanner.classList.add('hidden');
                 quickBox.classList.remove('hidden');
                 quickBox.classList.add('flex');
-                if (user?.avatar_url) document.getElementById('quickUserAvatar').src = user.avatar_url;
+                const avatarWrap = document.getElementById('quickUserAvatarWrap');
+                if (avatarWrap && user) {
+                    avatarWrap.innerHTML = Layout.renderAvatar({
+                        src: user.avatar_url,
+                        name: user.display_name,
+                        handle: user.handle,
+                        sizeClass: 'w-9 h-9',
+                        textClass: 'text-xs'
+                    });
+                }
             } else {
                 guestBanner.classList.add('hidden');
                 quickBox.classList.add('hidden');
@@ -772,7 +787,7 @@
             const author = post.author || {
                 display_name: `Tác giả #${post.author_id || ''}`,
                 handle: 'author',
-                avatar_url: 'https://i.pravatar.cc/150'
+                avatar_url: ''
             };
 
             const rawContent = post.content ?? post.content_html ?? '';
@@ -782,13 +797,20 @@
             const likesCount = post.like_count ?? 0;
             const isSaved = savedIds.has(String(post.id)) || hasSavedNoteForPost(post);
             const menuId = `post-menu-${post.id}`;
+            const authorAvatarHtml = Layout.renderAvatar({
+                src: author.avatar_url,
+                name: author.display_name,
+                handle: author.handle,
+                sizeClass: 'w-10 h-10',
+                textClass: 'text-xs'
+            });
 
             return `
                 <article class="bg-sidebarBg border border-borderDark hover:border-gray-600 rounded-2xl p-5 transition shadow-sm space-y-4" id="feed-post-${post.id}">
                     <div class="flex items-center justify-between">
                         <div class="flex items-center space-x-3">
-                            <a href="profile.html?handle=${encodeURIComponent(author.handle)}">
-                                <img src="${Layout.escapeHtml(author.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(author.display_name)}" class="w-10 h-10 rounded-full object-cover border border-borderDark">
+                            <a href="profile.html?handle=${encodeURIComponent(author.handle)}" class="flex-shrink-0">
+                                ${authorAvatarHtml}
                             </a>
                             <div>
                                 <div class="flex items-center space-x-1.5">
@@ -1030,12 +1052,20 @@
                         listEl.innerHTML = cm.data.slice(-3).reverse().map(c => {
                             const cMenuId = `cmt-menu-${postId}-${c.id}`;
                             const encodedText = encodeURIComponent(c.content || '');
+                            const cName = c.author?.display_name || 'Độc giả';
+                            const cAvatarHtml = Layout.renderAvatar({
+                                src: c.author?.avatar_url,
+                                name: cName,
+                                handle: c.author?.handle,
+                                sizeClass: 'w-5 h-5',
+                                textClass: 'text-[9px]'
+                            });
                             return `
                                 <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start justify-between gap-2">
                                     <div class="flex items-start space-x-2 min-w-0">
-                                        <img src="${Layout.escapeHtml(c.author?.avatar_url || 'https://i.pravatar.cc/150')}" class="w-5 h-5 rounded-full object-cover flex-shrink-0">
+                                        ${cAvatarHtml}
                                         <div class="flex-1 min-w-0">
-                                            <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(c.author?.display_name || 'Độc giả')}:</span>
+                                            <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(cName)}:</span>
                                             <span class="text-gray-300 ml-1 break-words">${Layout.escapeHtml(c.content)}</span>
                                         </div>
                                     </div>
@@ -1104,12 +1134,20 @@
                     const commentId = Number(c?.id || Date.now());
                     const cMenuId = `cmt-menu-${postId}-${commentId}`;
                     const encodedText = encodeURIComponent(c?.content || content);
+                    const cName = c?.author?.display_name || user.display_name;
+                    const cAvatarHtml = Layout.renderAvatar({
+                        src: c?.author?.avatar_url || user.avatar_url,
+                        name: cName,
+                        handle: c?.author?.handle || user.handle,
+                        sizeClass: 'w-5 h-5',
+                        textClass: 'text-[9px]'
+                    });
                     const itemHtml = `
                         <div class="bg-cardBg/80 p-2 rounded-lg border border-borderDark/60 flex items-start justify-between gap-2">
                             <div class="flex items-start space-x-2 min-w-0">
-                                <img src="${Layout.escapeHtml(c?.author?.avatar_url || user.avatar_url || 'https://i.pravatar.cc/150')}" class="w-5 h-5 rounded-full object-cover flex-shrink-0">
+                                ${cAvatarHtml}
                                 <div class="flex-1 min-w-0">
-                                    <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(c?.author?.display_name || user.display_name)}:</span>
+                                    <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(cName)}:</span>
                                     <span class="text-gray-300 ml-1 break-words">${Layout.escapeHtml(c?.content || content)}</span>
                                 </div>
                             </div>
@@ -1284,7 +1322,13 @@
                     container.innerHTML = filtered.slice(0, 3).map(u => `
                         <div data-suggested-row class="flex items-center justify-between">
                             <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
-                                <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(u.display_name)}" class="w-8 h-8 rounded-full object-cover border border-borderDark flex-shrink-0">
+                                ${Layout.renderAvatar({
+                                    src: u.avatar_url,
+                                    name: u.display_name,
+                                    handle: u.handle,
+                                    sizeClass: 'w-8 h-8',
+                                    textClass: 'text-[11px]'
+                                })}
                                 <div class="truncate">
                                     <p class="text-xs font-bold text-white truncate hover:underline">${Layout.escapeHtml(u.display_name)}</p>
                                     <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
@@ -1315,7 +1359,13 @@
             container.innerHTML = authors.map(u => `
                 <div data-suggested-row class="flex items-center justify-between">
                     <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
-                        <img src="${Layout.escapeHtml(u.avatar_url || 'https://i.pravatar.cc/150')}" alt="${Layout.escapeHtml(u.display_name)}" class="w-8 h-8 rounded-full object-cover border border-borderDark flex-shrink-0">
+                        ${Layout.renderAvatar({
+                            src: u.avatar_url,
+                            name: u.display_name,
+                            handle: u.handle,
+                            sizeClass: 'w-8 h-8',
+                            textClass: 'text-[11px]'
+                        })}
                         <div class="truncate">
                             <p class="text-xs font-bold text-white truncate hover:underline">${Layout.escapeHtml(u.display_name)}</p>
                             <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
