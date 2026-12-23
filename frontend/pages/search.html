@@ -110,7 +110,13 @@
             { id: 8, slug: 'culture-lifestyle', name: 'Văn hóa, Đời sống & Góc nhìn', is_active: true }
         ];
 
-        const API_BASE = 'http://localhost:3000';
+        const API_BASE = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
         let selectedTagSlug = null;
         let selectedCategorySlug = null;
         let allCategories = [];
@@ -448,5 +454,3 @@
     </script>
 </body>
 </html>
-
-

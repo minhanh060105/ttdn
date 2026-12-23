@@ -212,6 +212,147 @@ export class PostsService {
     }));
   }
 
+  private async attachUserReactionsAndStatsShape<
+    T extends {
+      id?: string | number;
+      views_count?: number | string;
+      view_count?: number | string;
+      reactions_count?: number | string;
+      comments_count?: number | string;
+    },
+  >(items: T[], actorUserId?: number | null) {
+    const postIds = Array.from(
+      new Set(items.map((p) => String(p.id)).filter(Boolean)),
+    );
+    const userRxMap = new Map<string, string>();
+
+    if (actorUserId && postIds.length > 0) {
+      const placeholders = postIds.map(() => '?').join(',');
+      const userRxRows: Array<{ target_id: string | number; type: string }> =
+        await this.dataSource
+          .query(
+            `SELECT target_id, type
+             FROM reactions
+             WHERE target_type = 'post' AND user_id = ? AND target_id IN (${placeholders})`,
+            [actorUserId, ...postIds],
+          )
+          .catch(() => []);
+
+      for (const r of userRxRows) {
+        userRxMap.set(String(r.target_id), String(r.type));
+      }
+    }
+
+    return items.map((p) => {
+      const idKey = String(p.id ?? '');
+      const viewsCount = Number(p.views_count ?? p.view_count ?? 0) || 0;
+      const reactionsCount = Number(p.reactions_count ?? 0) || 0;
+      const commentsCount = Number(p.comments_count ?? 0) || 0;
+      const userReaction = userRxMap.get(idKey) || null;
+
+      return {
+        ...p,
+        views_count: viewsCount,
+        reactions_count: reactionsCount,
+        comments_count: commentsCount,
+        stats: {
+          views_count: viewsCount,
+          reactions_count: reactionsCount,
+          comments_count: commentsCount,
+          user_reaction: userReaction,
+        },
+      };
+    });
+  }
+
+  private async attachStats<
+    T extends {
+      id?: string | number;
+      views_count?: number | string;
+      view_count?: number | string;
+      reactions_count?: number | string;
+      comments_count?: number | string;
+    },
+  >(items: T[], actorUserId?: number | null) {
+    const postIds = Array.from(
+      new Set(items.map((p) => String(p.id)).filter(Boolean)),
+    );
+
+    const rxMap = new Map<string, number>();
+    const cmtMap = new Map<string, number>();
+    const userRxMap = new Map<string, string>();
+
+    if (postIds.length > 0) {
+      const placeholders = postIds.map(() => '?').join(',');
+
+      const [rxRows, cmtRows, userRxRows] = await Promise.all([
+        this.dataSource
+          .query(
+            `SELECT target_id, COUNT(*) AS cnt
+             FROM reactions
+             WHERE target_type = 'post' AND target_id IN (${placeholders})
+             GROUP BY target_id`,
+            postIds,
+          )
+          .catch(() => []),
+        this.dataSource
+          .query(
+            `SELECT post_id, COUNT(*) AS cnt
+             FROM comments
+             WHERE post_id IN (${placeholders})
+             GROUP BY post_id`,
+            postIds,
+          )
+          .catch(() => []),
+        actorUserId
+          ? this.dataSource
+              .query(
+                `SELECT target_id, type
+                 FROM reactions
+                 WHERE target_type = 'post' AND user_id = ? AND target_id IN (${placeholders})`,
+                [actorUserId, ...postIds],
+              )
+              .catch(() => [])
+          : Promise.resolve([]),
+      ]);
+
+      for (const r of rxRows as Array<{ target_id: string | number; cnt: number | string }>) {
+        rxMap.set(String(r.target_id), Number(r.cnt || 0));
+      }
+      for (const r of cmtRows as Array<{ post_id: string | number; cnt: number | string }>) {
+        cmtMap.set(String(r.post_id), Number(r.cnt || 0));
+      }
+      for (const r of userRxRows as Array<{ target_id: string | number; type: string }>) {
+        userRxMap.set(String(r.target_id), String(r.type));
+      }
+    }
+
+    return items.map((p) => {
+      const idKey = String(p.id ?? '');
+      const viewsCount = Number(p.views_count ?? p.view_count ?? 0) || 0;
+      const reactionsCount = rxMap.has(idKey)
+        ? rxMap.get(idKey)!
+        : Number(p.reactions_count ?? 0) || 0;
+      const commentsCount = cmtMap.has(idKey)
+        ? cmtMap.get(idKey)!
+        : Number(p.comments_count ?? 0) || 0;
+      const userReaction = userRxMap.get(idKey) || null;
+
+      return {
+        ...p,
+        views_count: viewsCount,
+        reactions_count: reactionsCount,
+        comments_count: commentsCount,
+        stats: {
+          views_count: viewsCount,
+          reactions_count: reactionsCount,
+          comments_count: commentsCount,
+          user_reaction: userReaction,
+        },
+      };
+    });
+  }
+
   private async syncPostTags(
     postId: string | number,
     rawTagIds?: unknown,
@@ -277,6 +418,41 @@ export class PostsService {
     }
   }
 
+  async getRecommendedPosts(options: {
+    categoryIds?: number[];
+    limit?: number;
+    q?: string;
+    lang?: string;
+    strictLang?: boolean;
+    actorUserId?: number | null;
+  }) {
+    const cleanIds = Array.from(
+      new Set(
+        (options.categoryIds || [])
+          .map((n) => Number(n))
+          .filter((n) => Number.isFinite(n) && n > 0),
+      ),
+    );
+    const limit = Math.min(Math.max(Number(options.limit) || 12, 1), 30);
+
+    const feedRes = await this.findFeed(
+      options.actorUserId ?? null,
+      'for_you',
+      options.q,
+      [],
+      options.lang,
+      Boolean(options.strictLang),
+      cleanIds,
+    );
+
+    const list = Array.isArray(feedRes.data) ? feedRes.data.slice(0, limit) : [];
+    return {
+      success: true,
+      categoryIds: cleanIds,
+      data: list,
+    };
+  }
+
   async findFeed(
     actorUserId: number | null,
     mode: 'for_you' | 'following' | 'latest' = 'for_you',
@@ -284,8 +460,14 @@ export class PostsService {
     seenIds: string[] = [],
     lang?: string,
     strictLang = false,
+    categoryIds: number[] = [],
   ) {
     const seenSet = new Set(seenIds.map(String));
+    const preferredSet = new Set(
+      categoryIds
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n) && n > 0),
+    );
     const followerId = actorUserId || 0;
     const langCode = strictLang ? this.normalizeLang(lang) : null;
     const langId = langCode ? await this.resolveLanguageIdByCode(langCode) : null;
@@ -330,7 +512,7 @@ export class PostsService {
       .catch(() => []);
 
     if (!rows.length && !langCode) {
-      return this.findPublished(q);
+      return this.findPublished(q, lang, strictLang, actorUserId);
     }
 
     let filtered = rows;
@@ -360,28 +542,33 @@ export class PostsService {
           Number(p.reactions_count || 0) * 3 +
           Number(p.comments_count || 0) * 5;
         const followBonus = actorUserId && Number(p.is_following) === 1 ? 40 : 0;
+        const isPreferred =
+          p.category_id != null && preferredSet.has(Number(p.category_id));
+        const interestBonus = isPreferred ? 80 : 0;
         const seenPenalty = seenSet.has(String(p.id)) ? -40 : 0;
         const jitter = Math.random() * 15;
 
         const score =
           mode === 'latest'
-            ? -ageHours + followBonus + seenPenalty
-            : engagement + recencyScore + followBonus + seenPenalty + jitter;
+            ? -ageHours + followBonus + interestBonus + seenPenalty
+            : engagement + recencyScore + followBonus + interestBonus + seenPenalty + jitter;
 
-        return { ...p, _score: score };
+        return { ...p, is_preferred: isPreferred ? 1 : 0, _score: score };
       })
       .sort((a, b) => b._score - a._score);
 
     const diversified = mode === 'latest' ? scored : this.diversifyByAuthor(scored);
     const withAuthors = await this.attachAuthors(diversified);
-    const enriched = await this.attachTags(withAuthors);
+    const withTags = await this.attachTags(withAuthors);
+    const enriched = await this.attachUserReactionsAndStatsShape(withTags, actorUserId);
 
     return {
       success: true,
       mode,
       lang: langCode,
       strict_lang: Boolean(langCode),
-      personalized: Boolean(actorUserId),
+      personalized: Boolean(actorUserId || preferredSet.size > 0),
+      preferred_category_ids: Array.from(preferredSet),
       data: enriched,
     };
   }
@@ -389,20 +576,39 @@ export class PostsService {
   private async resolvePublicationId(
     authorId: number,
     requestedPublicationId?: number | string | null,
-  ): Promise<string> {
-    if (requestedPublicationId != null && String(requestedPublicationId).trim() !== '') {
-      const pubId = Number(requestedPublicationId);
-      if (Number.isFinite(pubId) && pubId > 0) {
-        const found: Array<{ id: string | number }> = await this.dataSource
-          .query('SELECT id FROM publications WHERE id = ? LIMIT 1', [pubId])
-          .catch(() => []);
-        if (found?.[0]?.id != null) {
-          return String(found[0].id);
-        }
-      }
+    allowNull = false,
+  ): Promise<string | null> {
+    if (
+      requestedPublicationId === null ||
+      (typeof requestedPublicationId === 'string' &&
+        requestedPublicationId.trim() === '')
+    ) {
+      if (allowNull) return null;
+      const defaultPub =
+        await this.publicationsService.getOrCreateDefaultPublication(authorId);
+      return String(defaultPub.id);
     }
 
-    const defaultPub = await this.publicationsService.getOrCreateDefaultPublication(authorId);
+    if (requestedPublicationId !== undefined) {
+      const pubId = Number(requestedPublicationId);
+      if (!Number.isFinite(pubId) || pubId <= 0) {
+        throw new BadRequestException('publication_id không hợp lệ.');
+      }
+      const found: Array<{ id: string | number; owner_id?: string | number }> =
+        await this.dataSource
+          .query(
+            'SELECT id, owner_id FROM publications WHERE id = ? LIMIT 1',
+            [pubId],
+          )
+          .catch(() => []);
+      if (!found?.[0]?.id) {
+        throw new NotFoundException('Không tìm thấy kênh xuất bản.');
+      }
+      return String(found[0].id);
+    }
+
+    const defaultPub =
+      await this.publicationsService.getOrCreateDefaultPublication(authorId);
     return String(defaultPub.id);
   }
 
@@ -415,7 +621,12 @@ export class PostsService {
     return languageId === 2 ? 'en' : 'vi';
   }
 
-  async findPublished(q?: string, lang?: string, strictLang = false) {
+  async findPublished(
+    q?: string,
+    lang?: string,
+    strictLang = false,
+    actorUserId?: number | null,
+  ) {
     const qb = this.postRepo
       .createQueryBuilder('p')
       .where('p.status = :status', { status: 'published' })
@@ -442,7 +653,8 @@ export class PostsService {
 
     const items = await qb.getMany();
     const withAuthors = await this.attachAuthors(items);
-    const enriched = await this.attachTags(withAuthors);
+    const withTags = await this.attachTags(withAuthors);
+    const enriched = await this.attachStats(withTags, actorUserId);
     return { success: true, data: enriched };
   }
 
@@ -462,7 +674,8 @@ export class PostsService {
     }
 
     const items = await qb.getMany();
-    const enriched = await this.attachTags(items);
+    const withTags = await this.attachTags(items);
+    const enriched = await this.attachStats(withTags, userId);
     return { success: true, data: enriched };
   }
 
@@ -498,11 +711,15 @@ export class PostsService {
     const targetStatus = dto.status === 'draft' ? 'draft' : 'pending';
     const languageId = dto.language_id != null ? Number(dto.language_id) : 1;
     const originalLanguage = await this.resolveLanguageCode(languageId);
-    const publicationId = await this.resolvePublicationId(actor.userId, dto.publication_id);
+    const publicationId = await this.resolvePublicationId(
+      actor.userId,
+      dto.publication_id,
+      true,
+    );
 
     const entity = this.postRepo.create({
       author_id: String(actor.userId),
-      publication_id: publicationId,
+      publication_id: publicationId as any,
       category_id: dto.category_id != null ? Number(dto.category_id) : null,
       language_id: languageId,
       original_language: originalLanguage,
@@ -571,11 +788,22 @@ export class PostsService {
       post.language_id = Number(dto.language_id);
       post.original_language = await this.resolveLanguageCode(post.language_id);
     }
-    if (dto.publication_id !== undefined && String(dto.publication_id).trim() !== '') {
-      post.publication_id = await this.resolvePublicationId(
+    if (dto.publication_id !== undefined) {
+      const nextPublicationId = await this.resolvePublicationId(
         Number(post.author_id),
         dto.publication_id,
+        true,
       );
+      if (nextPublicationId !== null && actor.role !== 'admin') {
+        const [pub] = await this.dataSource.query(
+          'SELECT owner_id FROM publications WHERE id = ? LIMIT 1',
+          [Number(nextPublicationId)],
+        );
+        if (pub && Number(pub.owner_id) !== Number(post.author_id)) {
+          throw new ForbiddenException('Bạn không thể gán bài vào kênh của người khác.');
+        }
+      }
+      post.publication_id = nextPublicationId as any;
     }
 
     if (dto.status === 'draft') {
@@ -630,7 +858,8 @@ export class PostsService {
     }
     const items = await qb.getMany();
     const withAuthors = await this.attachAuthors(items);
-    const enriched = await this.attachTags(withAuthors);
+    const withTags = await this.attachTags(withAuthors);
+    const enriched = await this.attachStats(withTags);
     return { success: true, data: enriched };
   }
 

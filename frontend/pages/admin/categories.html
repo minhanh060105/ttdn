@@ -127,7 +127,15 @@
     <script src="../../assets/js/pagination.js"></script>
     <script src="../../assets/js/layout.js"></script>
     <script>
-        const API_BASE_URL = 'http://localhost:3000/api';
+        const API_ORIGIN = (
+            (typeof window.resolveApiOrigin === 'function' ? window.resolveApiOrigin() : '') ||
+            window.API_ORIGIN ||
+            (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                ? 'http://localhost:3000'
+                : 'https://api.mikhangduong.id.vn')
+        ).replace(/\/+$/, '');
+        const API_BASE_URL = `${API_ORIGIN}/api`;
+
         let categoriesList = [];
         let loadErrorMessage = '';
         let isLoadingCats = false;
@@ -428,7 +436,7 @@
             }
         }
 
-        async function deleteCategory(id) {
+        function deleteCategory(id) {
             const cat = categoriesList.find(x => String(x.id) === String(id));
             if (!cat) return;
             const postCount = Number(cat.post_count || 0);
@@ -436,23 +444,30 @@
                 Layout.showToast?.(`Danh mục đang có ${postCount} bài viết. Hãy tạm ẩn thay vì xóa.`, 'warning');
                 return;
             }
-            if (!confirm(`Xóa vĩnh viễn danh mục "${cat.name}"?`)) return;
 
-            try {
-                const res = await fetch(`${API_BASE_URL}/categories/${encodeURIComponent(id)}`, {
-                    method: 'DELETE',
-                    headers: buildAuthHeaders()
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || data.success === false) {
-                    throw new Error(data.message || `HTTP ${res.status}`);
+            Layout.showConfirmModal({
+                title: 'Xóa danh mục',
+                message: `Xóa vĩnh viễn danh mục "${cat.name}"?`,
+                confirmText: 'Xóa vĩnh viễn',
+                confirmClass: 'bg-rose-600 hover:bg-rose-700',
+                onConfirm: async () => {
+                    try {
+                        const res = await fetch(`${API_BASE_URL}/categories/${encodeURIComponent(id)}`, {
+                            method: 'DELETE',
+                            headers: buildAuthHeaders()
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || data.success === false) {
+                            throw new Error(data.message || `HTTP ${res.status}`);
+                        }
+                        categoriesList = categoriesList.filter(x => String(x.id) !== String(id));
+                        renderCategories(false);
+                        Layout.showToast?.('Đã xóa danh mục.', 'success');
+                    } catch (err) {
+                        Layout.showToast?.(err?.message || 'Không thể xóa danh mục.', 'error');
+                    }
                 }
-                categoriesList = categoriesList.filter(x => String(x.id) !== String(id));
-                renderCategories(false);
-                Layout.showToast?.('Đã xóa danh mục.', 'success');
-            } catch (err) {
-                Layout.showToast?.(err?.message || 'Không thể xóa danh mục.', 'error');
-            }
+            });
         }
     </script>
 </body>

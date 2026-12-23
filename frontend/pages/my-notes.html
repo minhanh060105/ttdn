@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="notes.page_title">Ghi chú của tôi | Substack Studio</title>
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -28,16 +27,13 @@
 </head>
 <body class="bg-darkBg text-gray-200 min-h-screen flex flex-col relative pb-16 md:pb-0">
 
-    <!-- Header dùng chung -->
     <header id="appHeader"></header>
 
     <div class="flex flex-1 w-full max-w-7xl mx-auto min-w-0">
-        <!-- Sidebar trái -->
         <aside id="appSidebar"></aside>
 
-        <!-- Main content -->
         <main class="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-4xl w-full space-y-6">
-            
+
             <div>
                 <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
                     <i class="fa-regular fa-note-sticky text-substackOrange"></i>
@@ -46,14 +42,12 @@
                 <p class="text-xs text-gray-400 mt-1" data-i18n="notes.subtitle">Xuất bản các ý tưởng ngắn, cập nhật tức thì tới những người theo dõi bạn.</p>
             </div>
 
-            <!-- Khối tạo ghi chú nhanh -->
             <form id="quickNoteForm" class="bg-sidebarBg border border-borderDark rounded-2xl p-5 shadow-sm space-y-3" novalidate>
                 <div class="flex items-start space-x-3">
-                    <img id="myNoteAvatar" src="https://i.pravatar.cc/150?u=hhoanganh0710" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0">
+                    <img id="myNoteAvatar" src="" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-borderDark flex-shrink-0 hidden">
                     <div class="flex-1 space-y-2">
                         <textarea id="noteContentInput" name="noteContentInput" oninput="updateCharCount(this.value)" rows="3" maxlength="280" placeholder="Bạn đang nghĩ gì? Hãy chia sẻ suy nghĩ ngắn tới độc giả..." data-i18n-placeholder="notes.composer_placeholder" class="w-full bg-darkBg border border-borderDark rounded-xl p-3 text-xs sm:text-sm text-white focus:outline-none focus:border-substackOrange resize-none"></textarea>
-                        
-                        <!-- Nhập ảnh tùy chọn -->
+
                         <div id="noteImageInputRow" class="hidden flex items-center space-x-2">
                             <i class="fa-regular fa-image text-gray-400 text-xs"></i>
                             <input type="url" id="noteImageUrlInput" name="noteImageUrlInput" placeholder="Dán link ảnh (https://...)" data-i18n-placeholder="notes.image_placeholder" class="flex-1 bg-darkBg border border-borderDark rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-substackOrange">
@@ -71,31 +65,26 @@
                         <span id="charCountDisplay" class="text-[11px] text-gray-500">0 / 280 ký tự</span>
                     </div>
 
-                    <button type="submit" class="bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold px-5 py-2 rounded-xl transition shadow" data-i18n="notes.publish">
+                    <button type="submit" id="publishNoteBtn" class="bg-substackOrange hover:bg-substackOrangeHover disabled:opacity-60 text-white text-xs font-semibold px-5 py-2 rounded-xl transition shadow" data-i18n="notes.publish">
                         Đăng ghi chú
                     </button>
                 </div>
             </form>
 
-            <!-- Danh sách ghi chú của tôi -->
             <div class="space-y-4">
                 <div class="flex items-center justify-between border-b border-borderDark pb-2">
                     <h2 class="text-sm font-bold text-white uppercase tracking-wider" data-i18n="notes.history_heading">Lịch sử ghi chú đã đăng</h2>
                     <span id="myNotesCountBadge" class="text-xs text-gray-400"></span>
                 </div>
 
-                <div id="myNotesContainer" class="space-y-4">
-                    <!-- Render qua JS -->
-                </div>
+                <div id="myNotesContainer" class="space-y-4"></div>
 
-                <!-- Phân trang ghi chú -->
                 <div id="myNotesPaginationBar" class="pt-2"></div>
             </div>
 
         </main>
     </div>
 
-    <!-- Modal sửa ghi chú -->
     <div id="editNoteModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-sidebarBg border border-borderDark rounded-2xl w-full max-w-md p-6 relative shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-borderDark pb-3">
@@ -110,90 +99,80 @@
                 </div>
                 <div class="flex justify-end space-x-2 pt-2 border-t border-borderDark">
                     <button type="button" onclick="closeEditNoteModal()" class="px-4 py-2 bg-cardBg text-gray-300 text-xs rounded-xl hover:bg-borderDark" data-i18n="common.cancel">Hủy</button>
-                    <button type="submit" class="px-5 py-2 bg-substackOrange hover:bg-substackOrangeHover text-white text-xs font-semibold rounded-xl shadow" data-i18n="notes.save">Lưu cập nhật</button>
+                    <button type="submit" id="saveEditNoteBtn" class="px-5 py-2 bg-substackOrange hover:bg-substackOrangeHover disabled:opacity-60 text-white text-xs font-semibold rounded-xl shadow" data-i18n="notes.save">Lưu cập nhật</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Bottom Nav Mobile -->
     <nav id="appBottomNav"></nav>
 
-    <!-- Script & Mock Data -->
-    <script src="../assets/js/mock-data.js"></script>
+    <script src="../assets/js/auth-session.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/validators.js"></script>
     <script src="../assets/js/pagination.js"></script>
     <script src="../assets/js/layout.js"></script>
 
     <script>
-        const NOTES_STORAGE_KEY = 'substack_demo_notes_v1';
+        const API_ORIGIN = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
+        const NOTES_API_BASE = `${API_ORIGIN}/api/notes`;
+
+        let notesList = [];
+        let isLoadingNotes = false;
+        let loadNotesError = '';
         let editingNoteId = null;
         let quickNoteValidator = null;
         let editNoteValidator = null;
 
-        function getNotesArray() {
-            window.MockData = window.MockData || {};
-            if (!Array.isArray(window.MockData.notes)) {
-                window.MockData.notes = [];
+        function getAuthHeaders() {
+            if (window.AuthSession && typeof window.AuthSession.buildHeaders === 'function') {
+                return window.AuthSession.buildHeaders(true);
             }
-
-            if (!window.__notesHydrated) {
-                window.__notesHydrated = true;
-                try {
-                    const saved = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || 'null');
-                    if (Array.isArray(saved) && saved.length > 0) {
-                        window.MockData.notes = saved;
-                    }
-                } catch (_) {}
-            }
-            return window.MockData.notes;
-        }
-
-        function persistNotesArray() {
-            try {
-                localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(getNotesArray()));
-            } catch (_) {}
-        }
-
-        function getEffectiveAuthorId() {
-            const currentUser = Layout.getCurrentUser();
-            return currentUser?.id != null ? Number(currentUser.id) : 3;
+            const token = (localStorage.getItem('auth_token') || '').trim();
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers.Authorization = `Bearer ${token}`;
+            return headers;
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            I18n.ready(() => {
+            I18n.ready(async () => {
+                if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                    await window.Layout.syncSession({ rerender: false });
+                }
                 Layout.renderHeader('appHeader');
                 Layout.renderSidebar('my-notes', 'appSidebar');
                 Layout.renderBottomNav('', 'appBottomNav');
 
                 const user = Layout.getCurrentUser();
                 const avatarEl = document.getElementById('myNoteAvatar');
-                if (user?.avatar_url) {
+                if (avatarEl && user?.avatar_url) {
                     avatarEl.src = user.avatar_url;
+                    avatarEl.alt = I18n.t('notes.avatar_alt');
+                    avatarEl.classList.remove('hidden');
                 }
-                avatarEl.alt = I18n.t('notes.avatar_alt');
 
                 quickNoteValidator = Validators.attach('#quickNoteForm', {
-                    noteContentInput: {
-                        maxLength: 280
-                    },
+                    noteContentInput: { required: true, maxLength: 280 },
                     noteImageUrlInput: {}
                 }, {
                     onSubmit: (values) => publishQuickNote(values)
                 });
 
                 editNoteValidator = Validators.attach('#editNoteForm', {
-                    editNoteContent: {
-                        maxLength: 280
-                    },
+                    editNoteContent: { required: true, maxLength: 280 },
                     editNoteImageUrl: {}
                 }, {
                     onSubmit: (values) => saveEditNote(values)
                 });
 
                 updateCharCount(document.getElementById('noteContentInput')?.value || '');
-                renderNotesList();
+                await fetchNotes();
 
                 const refreshOnLangChange = () => {
                     updateCharCount(document.getElementById('noteContentInput')?.value || '');
@@ -203,17 +182,6 @@
 
                 window.addEventListener('languageChanged', refreshOnLangChange);
                 window.addEventListener('i18n:changed', refreshOnLangChange);
-
-                window.addEventListener('demoStateChanged', () => {
-                    renderNotesList();
-                });
-
-                window.addEventListener('storage', (e) => {
-                    if (e.key === NOTES_STORAGE_KEY) {
-                        window.__notesHydrated = false;
-                        renderNotesList();
-                    }
-                });
             });
         });
 
@@ -237,41 +205,94 @@
             }
         }
 
-        function publishQuickNote(values = {}) {
+        async function fetchNotes() {
+            const user = Layout.getCurrentUser();
+            if (!user?.id) {
+                notesList = [];
+                loadNotesError = 'Vui lòng đăng nhập để xem ghi chú của bạn.';
+                renderNotesList();
+                return;
+            }
+
+            isLoadingNotes = true;
+            loadNotesError = '';
+            renderNotesList();
+
+            try {
+                const url = `${NOTES_API_BASE}?authorId=${encodeURIComponent(String(user.id))}`;
+                const res = await fetch(url, {
+                    cache: 'no-store',
+                    headers: getAuthHeaders(),
+                    signal: AbortSignal.timeout(5000)
+                });
+                if (res.status === 401) {
+                    Layout.clearSession();
+                    window.location.replace('login.html?redirect=my-notes.html');
+                    return;
+                }
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || json.success === false) {
+                    throw new Error(json.message || `HTTP ${res.status}`);
+                }
+                notesList = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+                isLoadingNotes = false;
+                renderNotesList();
+            } catch (err) {
+                isLoadingNotes = false;
+                loadNotesError = err?.message || I18n.t('notes.load_error');
+                notesList = [];
+                renderNotesList();
+            }
+        }
+
+        async function publishQuickNote(values = {}) {
+            if (!Layout.requireAuth()) return;
+
             const rawContent = values.noteContentInput ?? document.getElementById('noteContentInput')?.value ?? '';
             const rawImage = values.noteImageUrlInput ?? document.getElementById('noteImageUrlInput')?.value ?? '';
             const content = String(rawContent).trim();
-            const imageUrl = String(rawImage).trim();
+            const imageUrl = String(rawImage).trim() || null;
 
-            const notes = getNotesArray();
-            const newNote = {
-                id: Date.now(),
-                author_id: getEffectiveAuthorId(),
-                content: content,
-                image_url: imageUrl || null,
-                source_post: null,
-                created_at: new Date().toISOString()
-            };
+            if (!content) {
+                Layout.showToast('Vui lòng nhập nội dung ghi chú.', 'warning');
+                return;
+            }
 
-            notes.unshift(newNote);
-            persistNotesArray();
+            const btn = document.getElementById('publishNoteBtn');
+            if (btn) btn.disabled = true;
 
-            const contentEl = document.getElementById('noteContentInput');
-            if (contentEl) contentEl.value = '';
-            toggleImageInput(false);
-            updateCharCount('');
-            if (quickNoteValidator) quickNoteValidator.clear();
-            Layout.showToast(I18n.t('notes.published'), 'success');
-            renderNotesList();
+            try {
+                const res = await fetch(NOTES_API_BASE, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({ content, image_url: imageUrl }),
+                    signal: AbortSignal.timeout(5000)
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || json.success === false) {
+                    throw new Error(json.message || `HTTP ${res.status}`);
+                }
+
+                const contentEl = document.getElementById('noteContentInput');
+                if (contentEl) contentEl.value = '';
+                toggleImageInput(false);
+                updateCharCount('');
+                if (quickNoteValidator) quickNoteValidator.clear();
+
+                Layout.showToast(I18n.t('notes.published'), 'success');
+                await fetchNotes();
+            } catch (err) {
+                Layout.showToast(err?.message || 'Không thể đăng ghi chú.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         function renderNotesList() {
-            const state = Layout.getDemoState();
             const container = document.getElementById('myNotesContainer');
             const paginationBar = document.getElementById('myNotesPaginationBar');
-            const authorId = getEffectiveAuthorId();
 
-            if (state === 'loading') {
+            if (isLoadingNotes) {
                 if (paginationBar) paginationBar.innerHTML = '';
                 container.innerHTML = Array(2).fill(0).map(() => `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-5 space-y-3 animate-pulse">
@@ -282,25 +303,22 @@
                 return;
             }
 
-            if (state === 'error') {
+            if (loadNotesError) {
                 if (paginationBar) paginationBar.innerHTML = '';
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
                         <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('notes.error_title'))}</h3>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(I18n.t('notes.load_error'))}</p>
-                        <button onclick="Layout.setDemoState('normal')" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(loadNotesError)}</p>
+                        <button type="button" onclick="fetchNotes()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button>
                     </div>
                 `;
                 return;
             }
 
-            let notes = getNotesArray().filter(n => Number(n.author_id) === authorId || n.author_id == null);
-            if (state === 'empty') notes = [];
+            document.getElementById('myNotesCountBadge').textContent = I18n.t('notes.count', { count: notesList.length });
 
-            document.getElementById('myNotesCountBadge').textContent = I18n.t('notes.count', { count: notes.length });
-
-            if (notes.length === 0) {
+            if (notesList.length === 0) {
                 if (paginationBar) paginationBar.innerHTML = '';
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-2">
@@ -314,7 +332,7 @@
 
             Pagination.render({
                 container: paginationBar,
-                items: notes,
+                items: notesList,
                 pageSize: 10,
                 pageSizeOptions: [10, 20, 50],
                 syncUrl: true,
@@ -322,14 +340,12 @@
                     container.innerHTML = pagedNotes.map(note => `
                         <div class="bg-sidebarBg border border-borderDark rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm" id="note-card-${note.id}">
                             <div class="flex items-center justify-between">
-                                <div class="flex items-center space-x-2">
-                                    <span class="text-xs text-gray-400">${Layout.formatDate(note.created_at)}</span>
-                                </div>
+                                <span class="text-xs text-gray-400">${Layout.formatDate(note.created_at)}</span>
                                 <div class="flex items-center space-x-2 text-xs">
-                                    <button onclick="openEditNote(${note.id})" class="px-2.5 py-1 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark">
+                                    <button type="button" onclick="openEditNote(${note.id})" class="px-2.5 py-1 bg-cardBg hover:bg-borderDark text-gray-300 rounded-lg border border-borderDark">
                                         <i class="fa-regular fa-pen-to-square mr-1"></i> ${Layout.escapeHtml(I18n.t('common.edit'))}
                                     </button>
-                                    <button onclick="deleteNote(${note.id})" class="px-2.5 py-1 bg-cardBg hover:bg-red-950/60 text-gray-400 hover:text-red-400 rounded-lg border border-borderDark">
+                                    <button type="button" onclick="deleteNote(${note.id})" class="px-2.5 py-1 bg-cardBg hover:bg-red-950/60 text-gray-400 hover:text-red-400 rounded-lg border border-borderDark">
                                         <i class="fa-regular fa-trash-can mr-1"></i> ${Layout.escapeHtml(I18n.t('notes.delete'))}
                                     </button>
                                 </div>
@@ -340,8 +356,7 @@
                             ${note.source_post ? `
                                 <a href="post-detail.html?slug=${encodeURIComponent(note.source_post.slug || '')}" class="block bg-darkBg border border-borderDark hover:border-substackOrange/60 rounded-xl p-3 text-xs space-y-0.5 transition">
                                     <span class="text-[10px] text-substackOrange font-semibold uppercase tracking-wide">${Layout.escapeHtml(I18n.t('notes.saved_post_badge'))}</span>
-                                    <div class="font-bold text-white line-clamp-2">${Layout.escapeHtml(note.source_post.title || '')}</div>
-                                    ${note.source_post.author_name ? `<div class="text-[11px] text-gray-400">${Layout.escapeHtml(note.source_post.author_name)}</div>` : ''}
+                                    <div class="font-bold text-white line-clamp-2">${Layout.escapeHtml(note.source_post.title || '')}</div>${note.source_post.author_name ? `<div class="text-[11px] text-gray-400">${Layout.escapeHtml(note.source_post.author_name)}</div>` : ''}
                                 </a>
                             ` : ''}
 
@@ -357,7 +372,7 @@
         }
 
         function openEditNote(id) {
-            const note = getNotesArray().find(n => n.id === id);
+            const note = notesList.find(n => String(n.id) === String(id));
             if (!note) return;
             editingNoteId = id;
             document.getElementById('editNoteContent').value = note.content || '';
@@ -371,17 +386,35 @@
             editingNoteId = null;
         }
 
-        function saveEditNote(values = {}) {
-            const note = getNotesArray().find(n => n.id === editingNoteId);
-            if (note) {
-                const rawContent = values.editNoteContent ?? document.getElementById('editNoteContent')?.value ?? '';
-                const rawImage = values.editNoteImageUrl ?? document.getElementById('editNoteImageUrl')?.value ?? '';
-                note.content = String(rawContent).trim();
-                note.image_url = String(rawImage).trim() || null;
-                persistNotesArray();
+        async function saveEditNote(values = {}) {
+            if (!editingNoteId) return;
+            const rawContent = values.editNoteContent ?? document.getElementById('editNoteContent')?.value ?? '';
+            const rawImage = values.editNoteImageUrl ?? document.getElementById('editNoteImageUrl')?.value ?? '';
+            const content = String(rawContent).trim();
+            const imageUrl = String(rawImage).trim() || null;
+
+            const btn = document.getElementById('saveEditNoteBtn');
+            if (btn) btn.disabled = true;
+
+            try {
+                const res = await fetch(`${NOTES_API_BASE}/${encodeURIComponent(String(editingNoteId))}`, {
+                    method: 'PATCH',
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({ content, image_url: imageUrl }),
+                    signal: AbortSignal.timeout(5000)
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || json.success === false) {
+                    throw new Error(json.message || `HTTP ${res.status}`);
+                }
+
                 closeEditNoteModal();
                 Layout.showToast(I18n.t('notes.updated'), 'success');
-                renderNotesList();
+                await fetchNotes();
+            } catch (err) {
+                Layout.showToast(err?.message || 'Không thể cập nhật ghi chú.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
@@ -390,14 +423,22 @@
                 title: I18n.t('notes.delete_title'),
                 message: I18n.t('notes.delete_message'),
                 confirmText: I18n.t('common.delete'),
-                onConfirm: () => {
-                    const notes = getNotesArray();
-                    const idx = notes.findIndex(n => n.id === id);
-                    if (idx !== -1) {
-                        notes.splice(idx, 1);
-                        persistNotesArray();
+                onConfirm: async () => {
+                    try {
+                        const res = await fetch(`${NOTES_API_BASE}/${encodeURIComponent(String(id))}`, {
+                            method: 'DELETE',
+                            headers: getAuthHeaders(),
+                            signal: AbortSignal.timeout(5000)
+                        });
+                        const json = await res.json().catch(() => ({}));
+                        if (!res.ok || json.success === false) {
+                            throw new Error(json.message || `HTTP ${res.status}`);
+                        }
+                        notesList = notesList.filter(n => String(n.id) !== String(id));
                         Layout.showToast(I18n.t('notes.deleted'), 'success');
                         renderNotesList();
+                    } catch (err) {
+                        Layout.showToast(err?.message || 'Không thể xóa ghi chú.', 'error');
                     }
                 }
             });

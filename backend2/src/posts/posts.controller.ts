@@ -24,6 +24,41 @@ export class PostsController {
     return { userId, role };
   }
 
+  private parseCategoryIds(raw?: string): number[] {
+    return (raw || '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+  }
+
+  @Get('recommended')
+  getRecommended(
+    @Query('categoryIds') categoryIdsRaw?: string,
+    @Query('limit') limitRaw?: string,
+    @Query('q') q?: string,
+    @Query('lang') lang?: string,
+    @Query('strict_lang') strictLang?: string,
+    @Headers('x-user-id') userIdHeader?: string,
+  ) {
+    const userId =
+      userIdHeader && Number.isFinite(Number(userIdHeader))
+        ? Number(userIdHeader)
+        : null;
+    const categoryIds = this.parseCategoryIds(categoryIdsRaw);
+    const limit = Math.min(Math.max(Number(limitRaw) || 12, 1), 30);
+    const isStrictLang =
+      strictLang === '1' || String(strictLang || '').toLowerCase() === 'true';
+
+    return this.postsService.getRecommendedPosts({
+      categoryIds,
+      limit,
+      q,
+      lang,
+      strictLang: isStrictLang,
+      actorUserId: userId,
+    });
+  }
+
   @Get()
   findPublished(
     @Query('q') q?: string,
@@ -31,6 +66,7 @@ export class PostsController {
     @Query('seen') seen?: string,
     @Query('lang') lang?: string,
     @Query('strict_lang') strictLang?: string,
+    @Query('categoryIds') categoryIdsRaw?: string,
     @Headers('x-user-id') userIdHeader?: string,
   ) {
     const userId =
@@ -41,10 +77,11 @@ export class PostsController {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const categoryIds = this.parseCategoryIds(categoryIdsRaw);
     const isStrictLang =
       strictLang === '1' || String(strictLang || '').toLowerCase() === 'true';
 
-    if (feed || userId) {
+    if (feed || userId || categoryIds.length > 0) {
       return this.postsService.findFeed(
         userId,
         feed || 'for_you',
@@ -52,9 +89,10 @@ export class PostsController {
         seenIds,
         lang,
         isStrictLang,
+        categoryIds,
       );
     }
-    return this.postsService.findPublished(q, lang, isStrictLang);
+    return this.postsService.findPublished(q, lang, isStrictLang, userId);
   }
 
   @Get('mine')

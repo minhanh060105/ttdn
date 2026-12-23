@@ -1,11 +1,48 @@
 /**
  * layout.js - Khung sườn điều hướng, phân quyền và thành phần dùng chung
- * Substack Clone Frontend (đã tắt Thanh Điều Khiển Demo, mock fallback & tự đồng bộ role từ DB)
+ * Substack Clone Frontend (JWT Bearer, không còn demo switcher/mock token)
  */
 
 window.Layout = (function () {
     const ENABLE_DEMO_BAR = false;
-    const API_BASE_URL = 'http://localhost:3000/api';
+    const API_ORIGIN = (
+        window.API_ORIGIN ||
+        (['localhost', '127.0.0.1'].includes(window.location.hostname)
+            ? 'http://localhost:3000'
+            : 'https://api.mikhangduong.id.vn')
+    ).replace(/\/+$/, '');
+    const API_BASE_URL = `${API_ORIGIN}/api`;
+
+    window.API_ORIGIN = API_ORIGIN;
+    window.resolveApiOrigin = () => API_ORIGIN;
+
+    const LEGACY_KEYS = [
+        'demo_role',
+        'isWhitelist',
+        'register_user',
+        'isLoggedIn',
+        'userHandle',
+        'onboarding_completed',
+    ];
+
+    function cleanupLegacyKeys() {
+        for (const k of LEGACY_KEYS) {
+            localStorage.removeItem(k);
+        }
+        const raw = (localStorage.getItem('auth_token') || '').trim();
+        if (raw && (raw.startsWith('token-') || raw.startsWith('session-') || raw.split('.').length !== 3)) {
+            localStorage.removeItem('auth_token');
+        }
+    }
+
+    function getAuthToken() {
+        if (window.AuthSession && typeof window.AuthSession.getToken === 'function') {
+            return window.AuthSession.getToken();
+        }
+        cleanupLegacyKeys();
+        const t = (localStorage.getItem('auth_token') || '').trim();
+        return t.split('.').length === 3 ? t : '';
+    }
 
     function roleNameFromId(roleId) {
         const id = Number(roleId);
@@ -15,6 +52,9 @@ window.Layout = (function () {
     }
 
     function readStoredUser() {
+        if (window.AuthSession && typeof window.AuthSession.getUser === 'function') {
+            return window.AuthSession.getUser();
+        }
         try {
             return JSON.parse(localStorage.getItem('auth_user') || 'null');
         } catch (e) {
@@ -79,12 +119,18 @@ window.Layout = (function () {
     }
 
     window.NotificationsUI = (() => {
-        const BASE = 'http://localhost:3000/notifications';
+        const BASE = `${API_ORIGIN}/notifications`;
+
         const SEEN_KEY = 'seen_notification_ids';
+        const DEDUPE_TTL_MS = 800;
         let currentTab = 'all';
         let cachedItems = [];
         let isOpen = false;
         let outsideBound = false;
+        let inFlightFetch = null;
+        let inFlightKey = '';
+        let lastFetchedKey = '';
+        let lastFetchedAt = 0;
 
         function tNotif(key, params = {}, fallback = '') {
             if (window.I18n && typeof window.I18n.t === 'function') {
@@ -100,11 +146,8 @@ window.Layout = (function () {
 
         function getHeaders() {
             const h = { 'Content-Type': 'application/json' };
-            const user =
-                window.Layout && typeof window.Layout.getCurrentUser === 'function'
-                    ? window.Layout.getCurrentUser()
-                    : readStoredUser();
-            if (user?.id != null) h['x-user-id'] = String(user.id);
+            const token = getAuthToken();
+            if (token) h.Authorization = `Bearer ${token}`;
             return h;
         }
 
@@ -323,31 +366,63 @@ window.Layout = (function () {
             `;
         }
 
-        async function fetchNotifications() {
-            const user =
-                window.Layout && typeof window.Layout.getCurrentUser === 'function'
-                    ? window.Layout.getCurrentUser()
-                    : readStoredUser();
-            if (!user?.id) {
+        async function fetchNotifications(options = {}) {
+            const { force = false } = options || {};
+            const user = readStoredUser();
+            const token = getAuthToken();
+            if (!user?.id || !token) {
                 cachedItems = [];
+                inFlightFetch = null;
+                inFlightKey = '';
+                lastFetchedKey = '';
+                lastFetchedAt = 0;
                 updateBadge(0);
                 return [];
             }
 
-            const lang = window.I18n ? window.I18n.getCurrentLang() : 'vi';
+            const lang = (window.I18n ? window.I18n.getCurrentLang() : 'vi').toLowerCase().slice(0, 2);
+            const key = `${user.id}:${lang}`;
+            const now = Date.now();
+
+            if (!force && inFlightFetch && inFlightKey === key) {
+                return inFlightFetch;
+            }
+            if (!force && lastFetchedKey === key && now - lastFetchedAt < DEDUPE_TTL_MS) {
+                updateBadge(cachedItems.filter(isItemUnread).length);
+                return cachedItems;
+            }
+
             const url = `${BASE}?lang=${encodeURIComponent(lang)}`;
-            const res = await fetch(url, { cache: 'no-store', headers: getHeaders() });
-            const json = await res.json().catch(() => ({}));
-            const items = Array.isArray(json?.data) ? json.data : [];
-            cachedItems = items;
-            updateBadge(items.filter(isItemUnread).length);
-            return items;
+            inFlightKey = key;
+            inFlightFetch = (async () => {
+                try {
+                    const res = await fetch(url, { cache: 'no-store', headers: getHeaders() });
+                    if (res.status === 401) {
+                        clearSession();
+                        return [];
+                    }
+                    const json = await res.json().catch(() => ({}));
+                    const items = Array.isArray(json?.data) ? json.data : [];
+                    cachedItems = items;
+                    lastFetchedKey = key;
+                    lastFetchedAt = Date.now();
+                    updateBadge(items.filter(isItemUnread).length);
+                    return items;
+                } finally {
+                    if (inFlightFetch) {
+                        inFlightFetch = null;
+                        inFlightKey = '';
+                    }
+                }
+            })();
+
+            return inFlightFetch;
         }
 
         async function loadInto(pop) {
             renderPopover(pop, true);
             try {
-                await fetchNotifications();
+                await fetchNotifications({ force: true });
                 renderPopover(pop, false);
             } catch (_) {
                 renderPopover(pop, false, tNotif('notif.load_error', {}, 'Không tải được thông báo.'));
@@ -396,6 +471,7 @@ window.Layout = (function () {
             cachedItems.forEach((it) => seen.add(String(it.id)));
             saveSeenSet(seen);
             cachedItems = cachedItems.map((it) => ({ ...it, is_read: true }));
+            lastFetchedAt = Date.now();
             updateBadge(0);
 
             const pop = document.getElementById('notifDropdownPopover');
@@ -406,9 +482,9 @@ window.Layout = (function () {
             } catch (_) {}
         }
 
-        async function refreshBadge() {
+        async function refreshBadge(force = false) {
             try {
-                await fetchNotifications();
+                await fetchNotifications({ force });
                 if (isOpen) {
                     const pop = document.getElementById('notifDropdownPopover');
                     if (pop && !pop.classList.contains('hidden')) {
@@ -418,6 +494,11 @@ window.Layout = (function () {
             } catch (_) {}
         }
 
+        function invalidateCache() {
+            lastFetchedKey = '';
+            lastFetchedAt = 0;
+        }
+
         return {
             toggleDropdown,
             toggleOptions,
@@ -425,47 +506,21 @@ window.Layout = (function () {
             markOneRead,
             markAllRead,
             refreshBadge,
+            invalidateCache,
         };
     })();
 
     function getDemoRole() {
-        const isLoggedInFlag = localStorage.getItem('isLoggedIn') === 'true';
+        const token = getAuthToken();
         const savedUser = readStoredUser();
-
-        if (isLoggedInFlag && savedUser && (savedUser.role_id !== undefined || savedUser.role)) {
-            const role = savedUser.role_id !== undefined
-                ? roleNameFromId(savedUser.role_id)
-                : String(savedUser.role).toLowerCase();
-            localStorage.setItem('demo_role', role);
-            return role;
-        }
-
-        let role = localStorage.getItem('demo_role');
-        if (!role) {
-            role = isLoggedInFlag ? 'blogger' : 'guest';
-            localStorage.setItem('demo_role', role);
-        }
-        return role;
+        if (!token || !savedUser) return 'guest';
+        if (savedUser.role_id !== undefined) return roleNameFromId(savedUser.role_id);
+        return String(savedUser.role || 'user').toLowerCase();
     }
 
     function setDemoRole(newRole, autoReload = true) {
-        localStorage.setItem('demo_role', newRole);
         if (newRole === 'guest') {
             clearSession();
-        } else {
-            localStorage.setItem('isLoggedIn', 'true');
-            if (!localStorage.getItem('auth_token')) {
-                localStorage.setItem('auth_token', 'session-' + Date.now());
-            }
-            const savedUser = readStoredUser() || {};
-            const roleId = newRole === 'admin' ? 1 : (newRole === 'blogger' ? 2 : 3);
-            if (savedUser.id || savedUser.handle) {
-                localStorage.setItem('auth_user', JSON.stringify({
-                    ...savedUser,
-                    role_id: roleId,
-                    role: newRole
-                }));
-            }
         }
         if (autoReload) {
             window.location.reload();
@@ -473,60 +528,65 @@ window.Layout = (function () {
     }
 
     function isLoggedIn() {
-        const savedUser = readStoredUser();
-        const hasSession = Boolean(
-            localStorage.getItem('auth_token') ||
-            (savedUser && (savedUser.id || savedUser.handle))
-        );
-        return localStorage.getItem('isLoggedIn') === 'true' && hasSession && getDemoRole() !== 'guest';
+        return Boolean(getAuthToken() && readStoredUser());
     }
 
     function clearSession() {
-        localStorage.setItem('isLoggedIn', 'false');
-        localStorage.setItem('demo_role', 'guest');
-        localStorage.removeItem('userHandle');
+        if (window.AuthSession && typeof window.AuthSession.clearSession === 'function') {
+            window.AuthSession.clearSession();
+        }
+        cleanupLegacyKeys();
         localStorage.removeItem('auth_token');
         localStorage.removeItem('auth_user');
     }
 
     function saveSession(user, token) {
-        const roleId = Number(user.role_id ?? 3);
-        const roleName = roleNameFromId(roleId);
-        const prev = readStoredUser() || {};
+        const validToken = token || getAuthToken();
+        if (!validToken || !user) return 'guest';
 
-        localStorage.setItem('isLoggedIn', 'true');
-        localStorage.setItem('demo_role', roleName);
-        if (user.handle) localStorage.setItem('userHandle', user.handle);
-        if (token) localStorage.setItem('auth_token', token);
-
-        localStorage.setItem('auth_user', JSON.stringify({
-            id: user.id ?? prev.id,
-            email: user.email ?? prev.email,
-            handle: user.handle ?? prev.handle,
-            display_name: user.display_name ?? prev.display_name,
-            bio: user.bio ?? prev.bio ?? null,
-            avatar_url: user.avatar_url ?? prev.avatar_url ?? null,
-            preferred_language: user.preferred_language ?? prev.preferred_language ?? 'vi',
-            role_id: roleId,
-            role: roleName
-        }));
-        return roleName;
+        if (window.AuthSession && typeof window.AuthSession.setSession === 'function') {
+            window.AuthSession.setSession(validToken, user);
+        } else {
+            cleanupLegacyKeys();
+            localStorage.setItem('auth_token', validToken);
+            const roleId = Number(user.role_id ?? 3);
+            const roleName = roleNameFromId(roleId);
+            localStorage.setItem('auth_user', JSON.stringify({
+                id: user.id,
+                email: user.email,
+                handle: user.handle,
+                display_name: user.display_name,
+                bio: user.bio ?? null,
+                avatar_url: user.avatar_url ?? null,
+                preferred_language: user.preferred_language ?? 'vi',
+                role_id: roleId,
+                role: roleName,
+            }));
+        }
+        return roleNameFromId(user.role_id ?? 3);
     }
 
     async function syncSession(options = {}) {
         const { rerender = true } = options;
-        if (localStorage.getItem('isLoggedIn') !== 'true') {
-            return readStoredUser();
+        const token = getAuthToken();
+        const savedUser = readStoredUser();
+        if (!token || !savedUser) {
+            cleanupLegacyKeys();
+            return null;
         }
 
-        const savedUser = readStoredUser();
-        const identifier = savedUser?.id || savedUser?.handle || localStorage.getItem('userHandle');
+        const identifier = savedUser.id || savedUser.handle;
         if (!identifier) return savedUser;
 
         try {
             const res = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(String(identifier))}`, {
-                signal: AbortSignal.timeout(3500)
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(3500),
             });
+            if (res.status === 401) {
+                clearSession();
+                return null;
+            }
             if (!res.ok) return savedUser;
 
             const data = await res.json().catch(() => null);
@@ -534,7 +594,7 @@ window.Layout = (function () {
             if (!freshUser || (!freshUser.id && !freshUser.handle)) return savedUser;
 
             const prevRole = getDemoRole();
-            const nextRole = saveSession(freshUser, localStorage.getItem('auth_token'));
+            const nextRole = saveSession(freshUser, token);
 
             if (rerender) {
                 if (document.getElementById('appHeader')) renderHeader('appHeader');
@@ -583,17 +643,7 @@ window.Layout = (function () {
     function resolvePostLoginRedirect(user) {
         const redirect = getRedirectParam();
         if (redirect) return redirect;
-
-        if (localStorage.getItem('onboarding_completed') === 'false') {
-            try {
-                const pending = JSON.parse(localStorage.getItem('registered_user') || 'null');
-                if (pending && pending.email && user.email && pending.email.toLowerCase() === user.email.toLowerCase()) {
-                    return 'onboarding.html';
-                }
-            } catch (e) {}
-        }
-
-        if (Number(user.role_id) === 1) return 'admin/post-review.html';
+        if (Number(user?.role_id) === 1) return 'admin/post-review.html';
         return 'index.html';
     }
 
@@ -603,6 +653,7 @@ window.Layout = (function () {
 
     function setDemoState(newState) {
         sessionStorage.setItem('demo_data_state', newState);
+        window.NotificationsUI?.invalidateCache?.();
         window.dispatchEvent(new CustomEvent('demoStateChanged', { detail: { state: newState } }));
         if (typeof window.onDemoStateChange === 'function') {
             window.onDemoStateChange(newState);
@@ -610,14 +661,9 @@ window.Layout = (function () {
     }
 
     function getCurrentUser() {
-        const role = getDemoRole();
-        if (role === 'guest') return null;
-
+        if (!isLoggedIn()) return null;
         const savedUser = readStoredUser();
-        if (savedUser && savedUser.handle) {
-            return savedUser;
-        }
-        return null;
+        return savedUser && savedUser.handle ? savedUser : null;
     }
 
     const currentPath = window.location.pathname;
@@ -850,7 +896,7 @@ window.Layout = (function () {
 
             const data = await res.json();
 
-            if (!res.ok || !data.success) {
+            if (!res.ok || !data.success || !data.token) {
                 showToast(data.message || (window.I18n ? I18n.t('layout.quick_login_failed') : 'Email hoặc mật khẩu không chính xác.'), 'error');
                 const passEl = document.getElementById('quickLoginPassword');
                 if (passEl) {
@@ -873,13 +919,12 @@ window.Layout = (function () {
             }, 300);
         } catch (apiError) {
             console.error('Lỗi gọi API đăng nhập:', apiError);
-            showToast('Không kết nối được tới máy chủ (http://localhost:3000).', 'error');
+            showToast(`Không kết nối được tới máy chủ (${API_ORIGIN}).`, 'error');
         }
     }
 
     function requireAuth(actionCallback) {
-        const role = getDemoRole();
-        if (role === 'guest') {
+        if (!isLoggedIn()) {
             openAuthModal();
             return false;
         }
@@ -1107,17 +1152,18 @@ window.Layout = (function () {
     }
 
     async function persistUserPreferredLanguage(code) {
+        const token = getAuthToken();
         const user = getCurrentUser();
-        if (!user?.id || !isLoggedIn()) return;
+        if (!user?.id || !token) return;
         try {
             await fetch(`${API_BASE_URL}/users/${encodeURIComponent(String(user.id))}/language`, {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-user-id': String(user.id)
+                    Authorization: `Bearer ${token}`,
                 },
                 body: JSON.stringify({ preferred_language: code }),
-                signal: AbortSignal.timeout(2500)
+                signal: AbortSignal.timeout(2500),
             });
         } catch (_) {}
     }
@@ -1140,7 +1186,7 @@ window.Layout = (function () {
         }
 
         renderHeader('appHeader');
-        window.NotificationsUI?.refreshBadge?.();
+        window.NotificationsUI?.refreshBadge?.(true);
         if (window.I18n) window.I18n.applyI18n();
     }
 
@@ -1364,6 +1410,7 @@ window.Layout = (function () {
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        cleanupLegacyKeys();
         const initLayout = async () => {
             await syncSession({ rerender: true });
             if (checkPagePermissions()) {
@@ -1456,5 +1503,3 @@ window.Layout = (function () {
         basePath
     };
 })();
-
-

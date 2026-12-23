@@ -201,10 +201,18 @@
     <script>
         const NOTES_STORAGE_KEY = 'substack_demo_notes_v1';
         const FEED_SEEN_KEY = 'feed_seen_post_ids';
-        const API_BASE_URL = 'http://localhost:3000/api';
-        const POSTS_API_BASE = 'http://localhost:3000/posts';
+        const API_ORIGIN = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn')
+        ).replace(/\/+$/, '');
+        const API_BASE_URL = `${API_ORIGIN}/api`;
+        const POSTS_API_BASE = `${API_ORIGIN}/posts`;
         const SAVED_POSTS_KEY = 'saved_post_ids';
         const INTERESTS_STORAGE_KEY = 'interest_category_ids';
+        const PREFERRED_CATEGORY_IDS_KEY = 'preferred_category_ids';
         const POSTS_PER_PAGE = 5;
         const SUGGESTED_PAGE_SIZE = 8;
 
@@ -231,8 +239,13 @@
         let pendingClipPost = null;
         let scrollObserver = null;
         let suggestedAuthorsCache = [];
+        let suggestedAuthorsCacheKey = '';
+        let suggestedAuthorsInFlight = null;
         let suggestedAuthorsShownCount = 0;
+        let pendingFollowQueue = new Set();
+        let followBatchTimer = null;
         const followStatusMap = new Map();
+        const followInFlightMap = new Map();
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
@@ -246,9 +259,23 @@
             return str.replace(/["\\]/g, '\\$&');
         }
 
+        function getPreferredCategoryIds() {
+            try {
+                const pref = JSON.parse(localStorage.getItem(PREFERRED_CATEGORY_IDS_KEY) || '[]');
+                if (Array.isArray(pref) && pref.length > 0) {
+                    return pref.map(Number).filter(n => Number.isFinite(n) && n > 0);
+                }
+                const legacy = JSON.parse(localStorage.getItem(INTERESTS_STORAGE_KEY) || '[]');
+                if (Array.isArray(legacy) && legacy.length > 0) {
+                    return legacy.map(Number).filter(n => Number.isFinite(n) && n > 0);
+                }
+            } catch (_) {}
+            return [];
+        }
+
         function getPostViews(post) {
             if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
-            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
+            return Number(post?.stats?.views_count ?? post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
         }
 
         function getSeenPostIds() {
@@ -375,6 +402,49 @@
             modal.classList.remove('flex');
         }
 
+        async function fetchSuggestedAuthorsOnce(limit = 50, force = false) {
+            const currentUser = Layout.getCurrentUser?.();
+            const userIdKey = Layout.isLoggedIn() && currentUser?.id != null ? String(currentUser.id) : 'guest';
+            const prefIds = getPreferredCategoryIds();
+            const cacheKey = `${userIdKey}:${prefIds.join(',')}`;
+
+            if (!force && suggestedAuthorsCacheKey === cacheKey && suggestedAuthorsCache.length > 0) {
+                return suggestedAuthorsCache;
+            }
+            if (!force && suggestedAuthorsInFlight && suggestedAuthorsCacheKey === cacheKey) {
+                return suggestedAuthorsInFlight;
+            }
+
+            suggestedAuthorsCacheKey = cacheKey;
+            const headers = {};
+            if (Layout.isLoggedIn() && currentUser?.id != null) {
+                headers['x-user-id'] = String(currentUser.id);
+            }
+
+            const params = new URLSearchParams({ limit: String(limit) });
+            if (prefIds.length > 0) params.set('interests', prefIds.join(','));
+
+            suggestedAuthorsInFlight = (async () => {
+                try {
+                    const res = await fetch(`${API_BASE_URL}/users/suggested-authors?${params.toString()}`, {
+                        headers,
+                        cache: 'no-store',
+                        signal: AbortSignal.timeout(4000)
+                    });
+                    const json = await res.json().catch(() => null);
+                    const list = Array.isArray(json?.data) ? json.data : [];
+                    suggestedAuthorsCache = list;
+                    return list;
+                } catch (_) {
+                    return [];
+                } finally {
+                    suggestedAuthorsInFlight = null;
+                }
+            })();
+
+            return suggestedAuthorsInFlight;
+        }
+
         function renderSuggestedModalRows(append = false) {
             const body = document.getElementById('suggestedAuthorsModalBody');
             if (!body) return;
@@ -419,7 +489,7 @@
             body.innerHTML = rowsHtml + footerHtml;
             if (append) body.scrollTop = prevScrollTop;
 
-            nextSlice.forEach(u => syncFollowButton(u.id));
+            scheduleFollowSync(nextSlice.map(u => u.id));
         }
 
         function appendMoreSuggestedAuthors() {
@@ -438,31 +508,10 @@
             modal.classList.add('flex');
             body.innerHTML = `<div class="py-8 text-center text-gray-400">${Layout.escapeHtml(tr('feed.loading_authors', {}, 'Đang tải danh sách tác giả...'))}</div>`;
 
-            const currentUser = Layout.getCurrentUser?.();
-            const headers = {};
-            if (Layout.isLoggedIn() && currentUser?.id != null) {
-                headers['x-user-id'] = String(currentUser.id);
-            }
-
-            let interests = [];
             try {
-                const raw = JSON.parse(localStorage.getItem(INTERESTS_STORAGE_KEY) || '[]');
-                if (Array.isArray(raw)) interests = raw.filter(Boolean);
-            } catch (_) {}
-
-            const params = new URLSearchParams({ limit: '50' });
-            if (interests.length > 0) params.set('interests', interests.join(','));
-
-            try {
-                const res = await fetch(`${API_BASE_URL}/users/suggested-authors?${params.toString()}`, {
-                    headers,
-                    cache: 'no-store',
-                    signal: AbortSignal.timeout(4000)
-                });
-                const json = await res.json().catch(() => null);
-                suggestedAuthorsCache = Array.isArray(json?.data) ? json.data : [];
+                const list = await fetchSuggestedAuthorsOnce(50, false);
+                if (!Array.isArray(list)) throw new Error('empty');
                 suggestedAuthorsShownCount = SUGGESTED_PAGE_SIZE;
-
                 renderSuggestedModalRows(false);
 
                 body.onscroll = () => {
@@ -522,16 +571,20 @@
                     if (!e.target.closest('[data-menu-wrap]')) closeAllActionMenus();
                 });
 
-                const onLanguageChanged = async () => {
-                    try { sessionStorage.removeItem(FEED_SEEN_KEY); } catch (_) {}
-                    Layout.renderHeader('appHeader');
-                    Layout.renderSidebar('home', 'appSidebar');
-                    Layout.renderBottomNav('home', 'appBottomNav');
-                    window.NotificationsUI?.refreshBadge?.();
-                    initRoleUI();
-                    syncFeedModeTabsUI();
-                    await renderCategoryFilterChips();
-                    await fetchHomeFeed(true);
+                let langSyncTimer = null;
+                const onLanguageChanged = () => {
+                    if (langSyncTimer) clearTimeout(langSyncTimer);
+                    langSyncTimer = setTimeout(async () => {
+                        try { sessionStorage.removeItem(FEED_SEEN_KEY); } catch (_) {}
+                        suggestedAuthorsCacheKey = '';
+                        Layout.renderHeader('appHeader');
+                        Layout.renderSidebar('home', 'appSidebar');
+                        Layout.renderBottomNav('home', 'appBottomNav');
+                        initRoleUI();
+                        syncFeedModeTabsUI();
+                        await renderCategoryFilterChips();
+                        await fetchHomeFeed(true);
+                    }, 80);
                 };
 
                 window.addEventListener('languageChanged', onLanguageChanged);
@@ -539,6 +592,8 @@
 
                 window.addEventListener('demoStateChanged', () => {
                     followStatusMap.clear();
+                    followInFlightMap.clear();
+                    suggestedAuthorsCacheKey = '';
                     initRoleUI();
                     syncFeedModeTabsUI();
                     fetchHomeFeed(true);
@@ -736,6 +791,7 @@
             try {
                 const lang = (window.I18n ? I18n.getCurrentLang() : 'vi').toLowerCase().slice(0, 2);
                 const seenIds = getSeenPostIds();
+                const prefCategoryIds = getPreferredCategoryIds();
                 const user = Layout.getCurrentUser?.();
                 const headers = {};
                 if (Layout.isLoggedIn() && user?.id != null) {
@@ -748,6 +804,9 @@
                     feed: currentFeedMode,
                     seen: seenIds.join(',')
                 });
+                if (prefCategoryIds.length > 0) {
+                    qs.set('categoryIds', prefCategoryIds.join(','));
+                }
 
                 const res = await fetch(`${POSTS_API_BASE}?${qs.toString()}`, {
                     headers,
@@ -793,8 +852,10 @@
             const rawContent = post.content ?? post.content_html ?? '';
             const snippet = String(rawContent).replace(/<[^>]*>?/gm, '');
             const coverUrl = post.thumbnail_url ?? post.cover_image ?? '';
-            const commentsCount = post.comments_count ?? 0;
-            const likesCount = post.like_count ?? 0;
+            const stats = post.stats || {};
+            const commentsCount = Number(stats.comments_count ?? post.comments_count ?? 0) || 0;
+            const likesCount = Number(stats.reactions_count ?? post.reactions_count ?? post.like_count ?? 0) || 0;
+            const isLiked = Boolean(stats.user_reaction);
             const isSaved = savedIds.has(String(post.id)) || hasSavedNoteForPost(post);
             const menuId = `post-menu-${post.id}`;
             const authorAvatarHtml = Layout.renderAvatar({
@@ -866,7 +927,7 @@
 
                     <div class="pt-3 border-t border-borderDark flex items-center justify-between text-xs text-gray-400">
                         <div class="flex items-center space-x-3">
-                            <button type="button" onclick="handleFeedReaction('${post.id}', 'like', this)" class="flex items-center space-x-1.5 hover:text-substackOrange transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
+                            <button type="button" onclick="handleFeedReaction('${post.id}', 'like', this)" class="flex items-center space-x-1.5 ${isLiked ? 'text-substackOrange' : 'hover:text-substackOrange'} transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
                                 <i class="fa-regular fa-thumbs-up"></i>
                                 <span>${Layout.escapeHtml(tr('feed.like', {}, 'Thích'))}</span>
                                 <span class="reaction-count font-bold ml-0.5">${likesCount}</span>
@@ -961,10 +1022,7 @@
             markPostsAsSeenOnFeed(slice);
             endText.classList.toggle('hidden', hasMorePosts);
 
-            slice.forEach(post => {
-                loadPostInteractions(post.id);
-                syncFollowButton(post.author_id);
-            });
+            scheduleFollowSync(slice.map(post => post.author_id));
         }
 
         function appendNextFeedBatch() {
@@ -985,10 +1043,7 @@
                     renderedCount = nextEnd;
                     currentPage = Math.ceil(renderedCount / POSTS_PER_PAGE);
                     markPostsAsSeenOnFeed(nextSlice);
-                    nextSlice.forEach(post => {
-                        loadPostInteractions(post.id);
-                        syncFollowButton(post.author_id);
-                    });
+                    scheduleFollowSync(nextSlice.map(post => post.author_id));
                 }
 
                 hasMorePosts = renderedCount < allFeedPosts.length;
@@ -998,19 +1053,73 @@
             }, 180);
         }
 
+        function scheduleFollowSync(authorIds) {
+            if (!window.FollowsApi || !Array.isArray(authorIds)) return;
+            for (const id of authorIds) {
+                const key = String(id || '').trim();
+                if (!key) continue;
+                if (followStatusMap.has(key)) {
+                    applyFollowButtonsUI(key, followStatusMap.get(key));
+                    continue;
+                }
+                pendingFollowQueue.add(key);
+            }
+            if (pendingFollowQueue.size === 0 || followBatchTimer) return;
+
+            followBatchTimer = setTimeout(async () => {
+                const keys = Array.from(pendingFollowQueue);
+                pendingFollowQueue.clear();
+                followBatchTimer = null;
+
+                if (typeof window.FollowsApi.getBatchStats === 'function') {
+                    try {
+                        const batchMap = await window.FollowsApi.getBatchStats(keys);
+                        for (const key of keys) {
+                            const stats = batchMap.get(key);
+                            if (!stats) continue;
+                            const isFollowing = !!stats.is_following;
+                            followStatusMap.set(key, isFollowing);
+                            applyFollowButtonsUI(key, isFollowing);
+                        }
+                        return;
+                    } catch (_) {}
+                }
+
+                await Promise.all(keys.map(key => syncFollowButton(key)));
+            }, 30);
+        }
+
         async function syncFollowButton(authorId) {
             if (!authorId || !window.FollowsApi) return;
             const key = String(authorId);
+
             if (followStatusMap.has(key)) {
                 applyFollowButtonsUI(key, followStatusMap.get(key));
                 return;
             }
-            try {
-                const stats = await window.FollowsApi.getStats(key);
-                const isFollowing = !!stats?.is_following;
-                followStatusMap.set(key, isFollowing);
+
+            if (followInFlightMap.has(key)) {
+                const isFollowing = await followInFlightMap.get(key);
                 applyFollowButtonsUI(key, isFollowing);
-            } catch (_) {}
+                return;
+            }
+
+            const promise = (async () => {
+                try {
+                    const stats = await window.FollowsApi.getStats(key);
+                    const isFollowing = !!stats?.is_following;
+                    followStatusMap.set(key, isFollowing);
+                    return isFollowing;
+                } catch (_) {
+                    return false;
+                } finally {
+                    followInFlightMap.delete(key);
+                }
+            })();
+
+            followInFlightMap.set(key, promise);
+            const isFollowing = await promise;
+            applyFollowButtonsUI(key, isFollowing);
         }
 
         function applyFollowButtonsUI(authorId, isFollowing) {
@@ -1028,22 +1137,10 @@
             });
         }
 
-        async function loadPostInteractions(postId) {
+        async function loadPostComments(postId) {
             if (!window.InteractionsApi) return;
             try {
-                const [rx, cm] = await Promise.all([
-                    window.InteractionsApi.getReactions(postId).catch(() => null),
-                    window.InteractionsApi.getComments(postId).catch(() => null),
-                ]);
-
-                const card = document.getElementById(`feed-post-${postId}`);
-                if (rx?.data && card) {
-                    const countSpan = card.querySelector('.reaction-count');
-                    const btn = card.querySelector('.reaction-count')?.closest('button');
-                    if (countSpan) countSpan.textContent = String(rx.data.total ?? 0);
-                    if (btn) btn.classList.toggle('text-substackOrange', !!rx.data.user_reaction);
-                }
-
+                const cm = await window.InteractionsApi.getComments(postId).catch(() => null);
                 const listEl = document.getElementById(`inline-comment-list-${postId}`);
                 const badgeEl = document.getElementById(`comment-badge-${postId}`);
                 if (Array.isArray(cm?.data)) {
@@ -1096,7 +1193,7 @@
             const box = document.getElementById(`inline-comment-section-${postId}`);
             if (!box) return;
             box.classList.toggle('hidden');
-            if (!box.classList.contains('hidden')) loadPostInteractions(postId);
+            if (!box.classList.contains('hidden')) loadPostComments(postId);
         }
 
         async function handleFeedReaction(postId, type, btn) {
@@ -1290,57 +1387,36 @@
             if (!container) return;
 
             const currentUser = Layout.getCurrentUser?.();
-            const headers = {};
-            if (Layout.isLoggedIn() && currentUser?.id != null) {
-                headers['x-user-id'] = String(currentUser.id);
-            }
+            const apiAuthors = await fetchSuggestedAuthorsOnce(50, false);
 
-            let interests = [];
-            try {
-                const raw = JSON.parse(localStorage.getItem(INTERESTS_STORAGE_KEY) || '[]');
-                if (Array.isArray(raw)) interests = raw.filter(Boolean);
-            } catch (_) {}
-
-            const params = new URLSearchParams({ limit: '4' });
-            if (interests.length > 0) params.set('interests', interests.join(','));
-
-            try {
-                const res = await fetch(`${API_BASE_URL}/users/suggested-authors?${params.toString()}`, {
-                    headers,
-                    cache: 'no-store',
-                    signal: AbortSignal.timeout(3500)
-                });
-                const json = await res.json().catch(() => null);
-                const apiAuthors = Array.isArray(json?.data) ? json.data : null;
-
-                if (res.ok && apiAuthors) {
-                    const filtered = apiAuthors.filter(u => !followStatusMap.get(String(u.id)));
-                    if (filtered.length === 0) {
-                        container.innerHTML = `<p class="text-xs text-gray-500">${Layout.escapeHtml(tr('feed.no_more_suggested_authors', {}, 'Không còn tác giả mới để đề xuất.'))}</p>`;
-                        return;
-                    }
-                    container.innerHTML = filtered.slice(0, 3).map(u => `
-                        <div data-suggested-row class="flex items-center justify-between">
-                            <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
-                                ${Layout.renderAvatar({
-                                    src: u.avatar_url,
-                                    name: u.display_name,
-                                    handle: u.handle,
-                                    sizeClass: 'w-8 h-8',
-                                    textClass: 'text-[11px]'
-                                })}
-                                <div class="truncate">
-                                    <p class="text-xs font-bold text-white truncate hover:underline">${Layout.escapeHtml(u.display_name)}</p>
-                                    <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
-                                </div>
-                            </div>
-                            ${renderFollowButtonHtml(u.id, 'text-[11px] px-2.5')}
-                        </div>
-                    `).join('');
-                    filtered.slice(0, 3).forEach(u => syncFollowButton(u.id));
+            if (Array.isArray(apiAuthors) && apiAuthors.length > 0) {
+                const filtered = apiAuthors.filter(u => !followStatusMap.get(String(u.id)));
+                if (filtered.length === 0) {
+                    container.innerHTML = `<p class="text-xs text-gray-500">${Layout.escapeHtml(tr('feed.no_more_suggested_authors', {}, 'Không còn tác giả mới để đề xuất.'))}</p>`;
                     return;
                 }
-            } catch (_) {}
+                const topThree = filtered.slice(0, 3);
+                container.innerHTML = topThree.map(u => `
+                    <div data-suggested-row class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2.5 cursor-pointer truncate mr-2" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
+                            ${Layout.renderAvatar({
+                                src: u.avatar_url,
+                                name: u.display_name,
+                                handle: u.handle,
+                                sizeClass: 'w-8 h-8',
+                                textClass: 'text-[11px]'
+                            })}
+                            <div class="truncate">
+                                <p class="text-xs font-bold text-white truncate hover:underline">${Layout.escapeHtml(u.display_name)}</p>
+                                <p class="text-[11px] text-gray-400 truncate">@${Layout.escapeHtml(u.handle)}</p>
+                            </div>
+                        </div>
+                        ${renderFollowButtonHtml(u.id, 'text-[11px] px-2.5')}
+                    </div>
+                `).join('');
+                scheduleFollowSync(topThree.map(u => u.id));
+                return;
+            }
 
             const map = new Map();
             for (const p of allFeedPosts) {
@@ -1374,7 +1450,7 @@
                     ${renderFollowButtonHtml(u.id, 'text-[11px] px-2.5')}
                 </div>
             `).join('');
-            authors.forEach(u => syncFollowButton(u.id));
+            scheduleFollowSync(authors.map(u => u.id));
         }
     </script>
 </body>

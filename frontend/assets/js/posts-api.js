@@ -1,5 +1,12 @@
 window.PostsApi = (function () {
-  const BASE = 'http://localhost:3000/posts';
+    const ORIGIN = (
+    window.API_BASE_URL ||
+    (['localhost', '127.0.0.1'].includes(window.location.hostname)
+      ? 'http://localhost:3000'
+      : 'https://api.mikhangduong.id.vn')
+  ).replace(/\/+$/, '');
+  const BASE = `${ORIGIN}/posts`;
+
 
   function readStoredUser() {
     try {

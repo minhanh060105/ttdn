@@ -126,7 +126,14 @@
     <script src="../assets/js/layout.js"></script>
 
     <script>
-        const API_BASE_URL = 'http://localhost:3000/api';
+        const API_ORIGIN = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
+        const API_BASE_URL = `${API_ORIGIN}/api`;
 
         document.addEventListener('DOMContentLoaded', () => {
             I18n.ready(() => {
@@ -217,10 +224,21 @@
             }
         }
 
-        function showRegisterError(msg) {
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showRegisterError(msg, isExisting = false) {
             const alertBox = document.getElementById('registerErrorAlert');
             const desc = document.getElementById('registerErrorDesc');
-            desc.innerHTML = msg;
+            const safeMsg = escapeHtml(msg);
+            desc.innerHTML = isExisting
+                ? `${safeMsg} <a href="login.html" class="underline font-semibold text-substackOrange ml-1">Đăng nhập ngay</a>`
+                : safeMsg;
             alertBox.classList.remove('hidden');
         }
 
@@ -229,58 +247,56 @@
             alertBox.classList.add('hidden');
         }
 
-        // Xử lý gửi thông tin kiểm tra sang Backend Next.js
-       async function executeRegister(email, password, handle) {
-  hideRegisterError();
-  const btn = document.getElementById('submitRegisterBtn');
-  const cleanEmail = (email || '').trim().toLowerCase();
-  const cleanHandle = (handle || '').replace(/^@/, '').trim().toLowerCase();
+        async function executeRegister(email, password, handle) {
+            hideRegisterError();
+            const btn = document.getElementById('submitRegisterBtn');
+            const cleanEmail = (email || '').trim().toLowerCase();
+            const cleanHandle = (handle || '').replace(/^@/, '').trim().toLowerCase();
 
-  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    showRegisterError('Địa chỉ email không hợp lệ.');
-    return;
-  }
-  if ((password || '').length < 8) {
-    showRegisterError('Mật khẩu phải có ít nhất 8 ký tự.');
-    return;
-  }
+            if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                showRegisterError('Địa chỉ email không hợp lệ.');
+                return;
+            }
+            if ((password || '').length < 8) {
+                showRegisterError('Mật khẩu phải có ít nhất 8 ký tự.');
+                return;
+            }
 
-  btn.disabled = true;
-  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i><span>Đang tạo tài khoản...</span>';
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i><span>Đang tạo tài khoản...</span>';
 
-  try {
-    const payload = { email: cleanEmail, password };
-    if (cleanHandle) payload.handle = cleanHandle;
+            try {
+                const payload = { email: cleanEmail, password };
+                if (cleanHandle) payload.handle = cleanHandle;
 
-    const res = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000),
-    });
+                const res = await fetch(`${API_BASE_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    signal: AbortSignal.timeout(12000),
+                });
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) {
-      const msg = data.message || 'Không thể đăng ký tài khoản.';
-      const isExisting = res.status === 400 && /đã được đăng ký|đã được sử dụng/i.test(msg);
-      showRegisterError(msg, isExisting);
-      return;
-    }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    const msg = data.message || 'Không thể đăng ký tài khoản.';
+                    const isExisting = res.status === 400 && /đã được đăng ký|đã được sử dụng/i.test(msg);
+                    showRegisterError(msg, isExisting);
+                    return;
+                }
 
-    if (data.token) localStorage.setItem('auth_token', data.token);
-    if (data.user) localStorage.setItem('auth_user', JSON.stringify(data.user));
-    sessionStorage.setItem('pending_register_email', cleanEmail);
+                if (data.token) localStorage.setItem('auth_token', data.token);
+                if (data.user) localStorage.setItem('auth_user', JSON.stringify(data.user));
+                sessionStorage.setItem('pending_register_email', cleanEmail);
 
-    window.location.href = 'onboarding.html?step=verify';
-  } catch (err) {
-    console.error('Lỗi gọi API đăng ký:', err);
-    showRegisterError('Không kết nối được tới http://localhost:3000.');
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = '<span data-i18n="register.submit">Tiếp tục thiết lập hồ sơ</span> <i class="fa-solid fa-arrow-right text-xs"></i>';
-  }
-}
-
+                window.location.href = 'onboarding.html?step=verify';
+            } catch (err) {
+                console.error('Lỗi gọi API đăng ký:', err);
+                showRegisterError(`Không kết nối được tới ${API_ORIGIN} hoặc máy chủ phản hồi chậm.`);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<span data-i18n="register.submit">Tiếp tục thiết lập hồ sơ</span> <i class="fa-solid fa-arrow-right text-xs"></i>';
+            }
+        }
     </script>
 </body>
 </html>

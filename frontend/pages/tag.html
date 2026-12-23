@@ -69,7 +69,13 @@
             { id: 8, slug: 'van-hoa-doi-song-goc-nhin', name: 'Văn hóa, Đời sống & Góc nhìn', is_active: true }
         ];
 
-        const API_BASE = 'http://localhost:3000';
+        const API_BASE = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
         let selectedCategorySlug = null;
         let allCategories = [];
         let allTags = [];

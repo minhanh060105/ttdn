@@ -8,6 +8,17 @@
         'total_views'
     ];
 
+    function resolveApiOrigin() {
+        if (global.API_ORIGIN) return String(global.API_ORIGIN).replace(/\/+$/, '');
+        if (typeof global.resolveApiOrigin === 'function') {
+            return String(global.resolveApiOrigin()).replace(/\/+$/, '');
+        }
+        const host = global.location?.hostname || '';
+        return ['localhost', '127.0.0.1'].includes(host)
+            ? 'http://localhost:3000'
+            : 'https://api.mikhangduong.id.vn';
+    }
+
     function getPostViews(post) {
         if (!post || typeof post !== 'object') return 0;
 
@@ -39,7 +50,7 @@
 
     async function trackPostViewOnce(options) {
         const {
-            apiBase = 'http://localhost:3000',
+            apiBase = resolveApiOrigin(),
             post,
             onUpdated
         } = options || {};
@@ -51,7 +62,8 @@
             return getPostViews(post);
         }
 
-        const url = `${apiBase}/posts/${encodeURIComponent(post.id)}/view`;
+        const base = String(apiBase || resolveApiOrigin()).replace(/\/+$/, '');
+        const url = `${base}/posts/${encodeURIComponent(post.id)}/view`;
         try {
             const res = await fetch(url, {
                 method: 'POST',
@@ -83,5 +95,3 @@
         trackPostViewOnce
     };
 })(window);
-
-

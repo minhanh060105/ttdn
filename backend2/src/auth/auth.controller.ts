@@ -5,6 +5,7 @@ interface RegisterPayload {
   email: string;
   password: string;
   preferred_language?: string;
+  handle?: string;
 }
 
 interface VerifyEmailPayload {

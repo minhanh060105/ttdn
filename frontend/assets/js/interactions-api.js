@@ -1,9 +1,20 @@
 window.InteractionsApi = (() => {
-  const POSTS_BASE = 'http://localhost:3000/posts';
-  const REPORTS_BASE = 'http://localhost:3000/reports';
+  const ORIGIN = (
+    window.API_ORIGIN ||
+    (['localhost', '127.0.0.1'].includes(window.location.hostname)
+      ? 'http://localhost:3000'
+      : 'https://api.mikhangduong.id.vn')
+  ).replace(/\/+$/, '');
+  const POSTS_BASE = `${ORIGIN}/posts`;
+  const REPORTS_BASE = `${ORIGIN}/reports`;
 
-  function buildHeaders() {
-    const headers = { 'Content-Type': 'application/json' };
+  const READ_TTL_MS = 5000;
+  const readCache = new Map();
+  const readInFlight = new Map();
+
+  function buildHeaders(includeJsonContentType = false) {
+    const headers = {};
+    if (includeJsonContentType) headers['Content-Type'] = 'application/json';
     const token = localStorage.getItem('auth_token') || '';
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -18,11 +29,12 @@ window.InteractionsApi = (() => {
   }
 
   async function request(url, options = {}) {
+    const hasBody = options.body !== undefined && options.body !== null;
     const res = await fetch(url, {
       cache: 'no-store',
       ...options,
       headers: {
-        ...buildHeaders(),
+        ...buildHeaders(hasBody),
         ...(options.headers || {}),
       },
     });
@@ -33,21 +45,64 @@ window.InteractionsApi = (() => {
     return data;
   }
 
+  function cachedGet(cacheKey, url, { force = false } = {}) {
+    const now = Date.now();
+    if (!force) {
+      const hit = readCache.get(cacheKey);
+      if (hit && hit.expiresAt > now) return Promise.resolve(hit.data);
+      if (readInFlight.has(cacheKey)) return readInFlight.get(cacheKey);
+    }
+
+    const promise = (async () => {
+      try {
+        const data = await request(url);
+        readCache.set(cacheKey, { expiresAt: Date.now() + READ_TTL_MS, data });
+        return data;
+      } finally {
+        readInFlight.delete(cacheKey);
+      }
+    })();
+
+    readInFlight.set(cacheKey, promise);
+    return promise;
+  }
+
+  function invalidatePostReads(postId) {
+    const prefix = `post:${String(postId)}:`;
+    for (const key of readCache.keys()) {
+      if (key.startsWith(prefix)) readCache.delete(key);
+    }
+  }
+
   return {
-    getReactions: (postId) =>
-      request(`${POSTS_BASE}/${encodeURIComponent(postId)}/reactions`),
-    toggleReaction: (postId, type = 'like') =>
-      request(`${POSTS_BASE}/${encodeURIComponent(postId)}/reactions`, {
+    getReactions: (postId, opts = {}) =>
+      cachedGet(
+        `post:${String(postId)}:reactions`,
+        `${POSTS_BASE}/${encodeURIComponent(postId)}/reactions`,
+        opts
+      ),
+    toggleReaction: async (postId, type = 'like') => {
+      const res = await request(`${POSTS_BASE}/${encodeURIComponent(postId)}/reactions`, {
         method: 'POST',
         body: JSON.stringify({ type }),
-      }),
-    getComments: (postId) =>
-      request(`${POSTS_BASE}/${encodeURIComponent(postId)}/comments`),
-    createComment: (postId, content, parentId = null) =>
-      request(`${POSTS_BASE}/${encodeURIComponent(postId)}/comments`, {
+      });
+      invalidatePostReads(postId);
+      return res;
+    },
+    getComments: (postId, opts = {}) =>
+      cachedGet(
+        `post:${String(postId)}:comments`,
+        `${POSTS_BASE}/${encodeURIComponent(postId)}/comments`,
+        opts
+      ),
+    createComment: async (postId, content, parentId = null) => {
+      const res = await request(`${POSTS_BASE}/${encodeURIComponent(postId)}/comments`, {
         method: 'POST',
         body: JSON.stringify({ content, parent_id: parentId }),
-      }),
+      });
+      invalidatePostReads(postId);
+      return res;
+    },
     createReport: (payload) =>
       request(`${REPORTS_BASE}`, {
         method: 'POST',

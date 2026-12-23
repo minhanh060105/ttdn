@@ -8,13 +8,17 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
+import * as crypto from 'crypto';
 import { User } from '../entities/user.entity';
 import { Role } from '../entities/role.entity';
+import { MailService } from './mail.service';
+import { getJwtSecret, signJwt } from './jwt-auth.guard';
 
 interface RegisterPayload {
   email: string;
   password: string;
   preferred_language?: string;
+  handle?: string;
 }
 
 interface CompleteProfilePayload {
@@ -26,14 +30,47 @@ interface CompleteProfilePayload {
   preferred_language?: string;
 }
 
+interface PendingRegistrationMemory {
+  email: string;
+  handle: string | null;
+  password_hash: string;
+  preferred_language: string;
+  otp_hash: string;
+  expires_at: number;
+  attempts: number;
+}
+
 @Injectable()
 export class AuthService {
+  private readonly pendingStore = new Map<string, PendingRegistrationMemory>();
+  private readonly OTP_TTL_MS = 10 * 60 * 1000;
+  private readonly MAX_OTP_ATTEMPTS = 5;
+  private readonly JWT_TTL_SEC = 60 * 60 * 24 * 7;
+
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     @InjectRepository(Role)
     private readonly roleRepo: Repository<Role>,
+    private readonly mailService: MailService,
   ) {}
+
+  private generateOtp(): string {
+    return String(crypto.randomInt(100000, 1000000));
+  }
+
+  private hashOtp(otp: string): string {
+    return crypto.createHash('sha256').update(otp).digest('hex');
+  }
+
+  private cleanupExpiredPending() {
+    const now = Date.now();
+    for (const [key, item] of this.pendingStore.entries()) {
+      if (now > item.expires_at) {
+        this.pendingStore.delete(key);
+      }
+    }
+  }
 
   private sanitizeHandle(raw: string): string {
     return raw
@@ -53,16 +90,22 @@ export class AuthService {
   ): Promise<string> {
     const explicit = rawHandle ? this.sanitizeHandle(rawHandle) : '';
     if (rawHandle && explicit.length < 2) {
-      throw new BadRequestException('Handle phải có ít nhất 2 ký tự (chữ, số, dấu gạch dưới).');
+      throw new BadRequestException(
+        'Handle phải có ít nhất 2 ký tự (chữ, số, dấu gạch dưới).',
+      );
     }
 
-    const emailPrefix = this.sanitizeHandle(email.split('@')[0] || 'user') || 'user';
+    const emailPrefix =
+      this.sanitizeHandle(email.split('@')[0] || 'user') || 'user';
     const candidates = explicit
       ? [explicit]
       : [
           emailPrefix,
           ...Array.from({ length: 6 }, () =>
-            `${emailPrefix.slice(0, 20)}_${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 89)}`.slice(0, 30),
+            `${emailPrefix.slice(0, 20)}_${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 89)}`.slice(
+              0,
+              30,
+            ),
           ),
         ];
 
@@ -99,23 +142,65 @@ export class AuthService {
     return this.roleRepo.save(created);
   }
 
-  private formatUser(user: User) {
-    const verifiedAt = (user as User & { email_verified_at?: Date | null }).email_verified_at ?? null;
+  private async resolveRoleName(user: User): Promise<string> {
+    const roleId = Number(user.role_id);
+    if (roleId === 1) return 'admin';
+    if (roleId === 2) return 'blogger';
+
+    if (user.role_id != null) {
+      const role = await this.roleRepo
+        .findOne({ where: { id: user.role_id } })
+        .catch(() => null);
+      const code = String(role?.code || '').toLowerCase();
+      if (code === 'admin' || code === 'blogger') return code;
+    }
+    return 'user';
+  }
+
+  private formatUser(user: User, roleName = 'user') {
     return {
       id: user.id,
       role_id: user.role_id,
+      role: roleName,
       handle: user.handle,
       email: user.email,
       display_name: user.display_name,
       bio: user.bio,
       avatar_url: user.avatar_url ?? null,
       preferred_language: user.preferred_language ?? 'vi',
-      email_verified: Boolean(verifiedAt),
+      email_verified: true,
     };
   }
 
-  // Bước 1: Tạo tài khoản (email + password)
+  private async buildAuthResponse(
+    user: User,
+    message: string,
+    extra: Record<string, any> = {},
+  ) {
+    const roleName = await this.resolveRoleName(user);
+    const token = signJwt(
+      {
+        sub: Number(user.id),
+        role: roleName,
+        handle: user.handle,
+        email: user.email,
+      },
+      getJwtSecret(),
+      this.JWT_TTL_SEC,
+    );
+
+    return {
+      success: true,
+      ...extra,
+      message,
+      token,
+      user: this.formatUser(user, roleName),
+    };
+  }
+
   async register(dto: RegisterPayload) {
+    this.cleanupExpiredPending();
+
     const email = (dto.email || '').trim().toLowerCase();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new BadRequestException('Địa chỉ email không hợp lệ.');
@@ -126,94 +211,162 @@ export class AuthService {
       throw new BadRequestException('Mật khẩu phải có ít nhất 8 ký tự.');
     }
 
-    const existedEmail = await this.userRepo
+    const existedUser = await this.userRepo
       .createQueryBuilder('u')
       .where('LOWER(u.email) = :email', { email })
       .getOne();
 
-    if (existedEmail) {
-      throw new BadRequestException('Email này đã được đăng ký. Vui lòng đăng nhập.');
+    if (existedUser) {
+      if (existedUser.banned_at) {
+        throw new ForbiddenException('Tài khoản này đã bị khóa.');
+      }
+      throw new BadRequestException(
+        'Email này đã được đăng ký. Vui lòng đăng nhập.',
+      );
     }
 
-    const handle = await this.generateUniqueHandle(undefined, email);
+    const handle = dto.handle
+      ? await this.generateUniqueHandle(dto.handle, email)
+      : null;
+    const password_hash = await bcrypt.hash(password, 10);
+    const otp = this.generateOtp();
+
+    this.pendingStore.set(email, {
+      email,
+      handle,
+      password_hash,
+      preferred_language: dto.preferred_language || 'vi',
+      otp_hash: this.hashOtp(otp),
+      expires_at: Date.now() + this.OTP_TTL_MS,
+      attempts: 0,
+    });
+
+    const mailResult = await this.mailService.sendOtpEmail(email, otp);
+
+    return {
+      success: true,
+      pending_verification: true,
+      next_step: 'verify-email',
+      otp_sent: mailResult.sent,
+      message: mailResult.sent
+        ? 'Mã OTP đã được gửi tới email. Vui lòng xác thực để kích hoạt tài khoản.'
+        : 'Đã tạo yêu cầu đăng ký tạm. Chưa gửi được SMTP (xem mã OTP trong console backend).',
+    };
+  }
+
+  async verifyEmail(dto: { email?: string; otp?: string; code?: string }) {
+    this.cleanupExpiredPending();
+
+    const email = (dto.email || '').trim().toLowerCase();
+    const otp = String(dto.otp ?? dto.code ?? '').trim();
+
+    if (!email) throw new BadRequestException('Thiếu địa chỉ email cần xác thực.');
+    if (!/^\d{6}$/.test(otp))
+      throw new BadRequestException('Mã OTP phải gồm 6 chữ số.');
+
+    const existingUser = await this.userRepo
+      .createQueryBuilder('u')
+      .where('LOWER(u.email) = :email', { email })
+      .getOne();
+
+    if (existingUser) {
+      return this.buildAuthResponse(
+        existingUser,
+        'Tài khoản đã được xác thực.',
+        { next_step: 'profile' },
+      );
+    }
+
+    const pending = this.pendingStore.get(email);
+    if (!pending) {
+      throw new NotFoundException(
+        'Không tìm thấy yêu cầu đăng ký chờ xác thực. Vui lòng đăng ký lại.',
+      );
+    }
+
+    if (Date.now() > pending.expires_at) {
+      this.pendingStore.delete(email);
+      throw new BadRequestException('Mã OTP đã hết hạn. Vui lòng đăng ký lại.');
+    }
+
+    if (pending.attempts >= this.MAX_OTP_ATTEMPTS) {
+      this.pendingStore.delete(email);
+      throw new BadRequestException(
+        'Bạn đã nhập sai OTP quá số lần cho phép. Vui lòng đăng ký lại.',
+      );
+    }
+
+    if (this.hashOtp(otp) !== pending.otp_hash) {
+      pending.attempts += 1;
+      throw new BadRequestException('Mã OTP không chính xác.');
+    }
+
+    const handle = await this.generateUniqueHandle(
+      pending.handle || undefined,
+      email,
+    );
     const displayName = email.split('@')[0] || 'user';
     const role = await this.resolveDefaultUserRole();
-    const password_hash = await bcrypt.hash(password, 10);
 
     const saved = await this.userRepo.save(
       this.userRepo.create({
         role_id: role.id,
         handle,
         email,
-        password_hash,
+        password_hash: pending.password_hash,
         display_name: displayName,
         bio: null,
         avatar_url: null,
-        preferred_language: dto.preferred_language || 'vi',
+        preferred_language: pending.preferred_language || 'vi',
+        banned_at: null,
+        ban_reason: null,
       }),
     );
 
-    return {
-      success: true,
-      next_step: 'verify-email',
-      message: 'Tạo tài khoản thành công. Vui lòng xác thực email.',
-      token: `token-${saved.id}-${Date.now()}`,
-      user: this.formatUser(saved),
-    };
-  }
+    this.pendingStore.delete(email);
 
-  // Bước 2: Xác thực email (stub tạm cho đồ án, sẵn sàng nối SMTP/OTP thật)
-  async verifyEmail(dto: { email?: string; otp?: string; code?: string }) {
-    const email = (dto.email || '').trim().toLowerCase();
-    const otp = String(dto.otp ?? dto.code ?? '').trim();
-
-    if (!email) {
-      throw new BadRequestException('Thiếu địa chỉ email cần xác thực.');
-    }
-    if (!/^\d{6}$/.test(otp)) {
-      throw new BadRequestException('Mã OTP phải gồm 6 chữ số.');
-    }
-
-    const user = await this.userRepo
-      .createQueryBuilder('u')
-      .where('LOWER(u.email) = :email', { email })
-      .getOne();
-
-    if (!user) {
-      throw new NotFoundException('Không tìm thấy tài khoản tương ứng với email.');
-    }
-
-    if ('email_verified_at' in user) {
-      (user as User & { email_verified_at?: Date | null }).email_verified_at = new Date();
-      await this.userRepo.save(user);
-    }
-
-    return {
-      success: true,
-      next_step: 'profile',
-      message: 'Xác thực email thành công. Vui lòng hoàn thiện hồ sơ.',
-      user: this.formatUser(user),
-    };
+    return this.buildAuthResponse(
+      saved,
+      'Xác thực email thành công. Tài khoản đã được kích hoạt.',
+      { next_step: 'profile' },
+    );
   }
 
   async resendOtp(dto: { email?: string }) {
+    this.cleanupExpiredPending();
+
     const email = (dto.email || '').trim().toLowerCase();
-    if (!email) {
-      throw new BadRequestException('Thiếu địa chỉ email.');
+    if (!email) throw new BadRequestException('Thiếu địa chỉ email.');
+
+    const pending = this.pendingStore.get(email);
+    if (!pending) {
+      throw new NotFoundException(
+        'Không tìm thấy yêu cầu đăng ký chờ xác thực cho email này.',
+      );
     }
+
+    const otp = this.generateOtp();
+    pending.otp_hash = this.hashOtp(otp);
+    pending.expires_at = Date.now() + this.OTP_TTL_MS;
+    pending.attempts = 0;
+
+    const mailResult = await this.mailService.sendOtpEmail(email, otp);
 
     return {
       success: true,
-      message: 'Đã gửi lại mã xác thực (chế độ tạm).',
+      otp_sent: mailResult.sent,
+      message: mailResult.sent
+        ? 'Mã xác nhận mới đã được gửi vào email của bạn!'
+        : 'Đã tạo mã OTP mới (chưa gửi được SMTP — xem trong console backend).',
     };
   }
 
-  // Bước 3: Cập nhật tên hiển thị, handle, tiểu sử, ảnh đại diện
   async completeOnboarding(dto: CompleteProfilePayload) {
     const email = (dto.email || '').trim().toLowerCase();
-    if (!email) {
-      throw new BadRequestException('Thiếu địa chỉ email để hoàn thiện hồ sơ.');
-    }
+    if (!email)
+      throw new BadRequestException(
+        'Thiếu địa chỉ email để hoàn thiện hồ sơ.',
+      );
 
     const user = await this.userRepo
       .createQueryBuilder('u')
@@ -221,41 +374,28 @@ export class AuthService {
       .getOne();
 
     if (!user) {
-      throw new NotFoundException('Tài khoản chưa tồn tại. Vui lòng đăng ký ở bước 1.');
+      throw new BadRequestException(
+        'Tài khoản chưa được xác thực OTP nên chưa tồn tại.',
+      );
     }
 
     if (dto.handle !== undefined && dto.handle.trim() !== '') {
       user.handle = await this.generateUniqueHandle(dto.handle, email, user.id);
     }
-
     if (dto.display_name !== undefined) {
       const cleanName = dto.display_name.trim();
-      if (!cleanName) {
+      if (!cleanName)
         throw new BadRequestException('Tên hiển thị không được để trống.');
-      }
       user.display_name = cleanName;
     }
-
-    if (dto.bio !== undefined) {
-      user.bio = dto.bio?.trim() || null;
-    }
-
-    if (dto.avatar_url !== undefined) {
-      user.avatar_url = dto.avatar_url || null;
-    }
-
-    if (dto.preferred_language) {
+    if (dto.bio !== undefined) user.bio = dto.bio?.trim() || null;
+    if (dto.avatar_url !== undefined) user.avatar_url = dto.avatar_url || null;
+    if (dto.preferred_language)
       user.preferred_language = dto.preferred_language;
-    }
 
     const updated = await this.userRepo.save(user);
 
-    return {
-      success: true,
-      message: 'Hoàn tất thiết lập hồ sơ thành công.',
-      token: `token-${updated.id}-${Date.now()}`,
-      user: this.formatUser(updated),
-    };
+    return this.buildAuthResponse(updated, 'Hoàn tất thiết lập hồ sơ thành công.');
   }
 
   async login(dto: { email: string; password?: string }) {
@@ -277,7 +417,9 @@ export class AuthService {
 
     if (user.banned_at) {
       throw new ForbiddenException(
-        user.ban_reason ? `Tài khoản đã bị khóa: ${user.ban_reason}` : 'Tài khoản đã bị khóa.',
+        user.ban_reason
+          ? `Tài khoản đã bị khóa: ${user.ban_reason}`
+          : 'Tài khoản đã bị khóa.',
       );
     }
 
@@ -286,11 +428,6 @@ export class AuthService {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác.');
     }
 
-    return {
-      success: true,
-      message: 'Đăng nhập thành công.',
-      token: `token-${user.id}-${Date.now()}`,
-      user: this.formatUser(user),
-    };
+    return this.buildAuthResponse(user, 'Đăng nhập thành công.');
   }
 }

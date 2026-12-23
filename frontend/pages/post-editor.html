@@ -117,14 +117,7 @@
 
                     <div>
                         <label for="postGroupSelect" class="block text-gray-400 font-semibold mb-1" data-i18n="editor.category_label">Chuyên mục (Danh mục chính) *</label>
-                        <select id="postGroupSelect" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
-                            <option value="cong-nghe-phan-mem" data-category-id="1">Công nghệ & Phần mềm</option>
-                            <option value="tri-tue-nhan-tao" data-category-id="2">Trí tuệ nhân tạo (AI)</option>
-                            <option value="kinh-doanh-startup" data-category-id="3">Kinh doanh & Startup</option>
-                            <option value="tai-chinh-ca-nhan" data-category-id="4">Tài chính cá nhân</option>
-                            <option value="thiet-ke-ui-ux" data-category-id="5">Thiết kế UI/UX</option>
-                            <option value="van-hoa-doi-song" data-category-id="6">Văn hóa & Đời sống</option>
-                        </select>
+                        <select id="postGroupSelect" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></select>
                     </div>
 
                     <div id="pubSelectWrapper">
@@ -147,7 +140,7 @@
 
                     <div class="flex flex-col sm:flex-row gap-2.5">
                         <div class="flex-1 relative">
-                            <input type="url" id="postThumbnail" oninput="handleCoverUrlChange(this.value)" placeholder="https://images.unsplash.com/... hoặc https://picsum.photos/..." data-i18n-placeholder="editor.cover_placeholder" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
+                            <input type="url" id="postThumbnail" oninput="handleCoverUrlChange(this.value)" placeholder="https://..." data-i18n-placeholder="editor.cover_placeholder" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                         </div>
                         <label class="bg-cardBg hover:bg-borderDark border border-borderDark text-gray-300 px-4 py-2.5 rounded-xl cursor-pointer flex items-center justify-center space-x-1.5 transition font-medium">
                             <i class="fa-solid fa-cloud-arrow-up"></i>
@@ -229,49 +222,28 @@
 
     <nav id="appBottomNav"></nav>
 
-    <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/posts-api.js"></script>
 
     <script>
         const LOCAL_DRAFTS_KEY = 'substack_editor_local_drafts_v1';
-        const API_BASE_URL = 'http://localhost:3000/api';
-        const API_ORIGIN = 'http://localhost:3000';
-        const FALLBACK_LANGUAGES = [
-            { id: 1, name: 'Tiếng Việt', code: 'vi', is_active: true },
-            { id: 2, name: 'English', code: 'en', is_active: true }
-        ];
-        const FALLBACK_CATEGORIES = [
-            { id: 1, slug: 'cong-nghe-phan-mem', name: 'Công nghệ & Phần mềm' },
-            { id: 2, slug: 'tri-tue-nhan-tao', name: 'Trí tuệ nhân tạo (AI)' },
-            { id: 3, slug: 'kinh-doanh-startup', name: 'Kinh doanh & Startup' },
-            { id: 4, slug: 'tai-chinh-ca-nhan', name: 'Tài chính cá nhân' },
-            { id: 5, slug: 'thiet-ke-ui-ux', name: 'Thiết kế UI/UX' },
-            { id: 6, slug: 'van-hoa-doi-song', name: 'Văn hóa & Đời sống' }
-        ];
-        const FALLBACK_TAGS = [
-            { id: 1, name: 'AI & LLM', slug: 'ai-llm' },
-            { id: 2, name: 'Node.js & NestJS', slug: 'nodejs-nestjs' },
-            { id: 3, name: 'Database & SQL', slug: 'database-sql' },
-            { id: 4, name: 'Frontend & UI', slug: 'frontend-ui' },
-            { id: 5, name: 'Cloud & DevOps', slug: 'cloud-devops' },
-            { id: 6, name: 'Bảo mật', slug: 'bao-mat' },
-            { id: 7, name: 'Kiểm duyệt nội dung', slug: 'kiem-duyet-noi-dung' },
-            { id: 8, name: 'Sản phẩm', slug: 'san-pham' },
-            { id: 9, name: 'Khởi nghiệp', slug: 'khoi-nghiep' },
-            { id: 10, name: 'Kinh tế vĩ mô', slug: 'kinh-te-vi-mo' },
-            { id: 11, name: 'An sinh & Xã hội', slug: 'an-sinh-xa-hoi' },
-            { id: 12, name: 'Sự nghiệp & Học tập', slug: 'su-nghiep-hoc-tap' }
-        ];
+        const API_ORIGIN = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
+        const API_BASE_URL = `${API_ORIGIN}/api`;
 
         let editingPostId = null;
         let editingPostData = null;
         let selectedTagIds = [];
-        let loadedTags = [...FALLBACK_TAGS];
+        let loadedTags = [];
         let currentPageTab = 'write';
-        let loadedCategories = [...FALLBACK_CATEGORIES];
-        let loadedLanguages = [...FALLBACK_LANGUAGES];
+        let loadedCategories = [];
+        let loadedLanguages = [];
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
@@ -319,8 +291,8 @@
                 Layout.renderSidebar('my-posts', 'appSidebar');
                 Layout.renderBottomNav('create', 'appBottomNav');
 
-                renderLanguages(true);
                 await Promise.all([
+                    loadLanguagesForEditor(true),
                     loadCategoriesForEditor(),
                     loadTagsForEditor(),
                     loadMyPublicationsForEditor()
@@ -358,6 +330,43 @@
             }
         });
 
+        async function loadLanguagesForEditor(syncWithUi = false) {
+            const select = document.getElementById('postLanguageSelect');
+            if (!select) return;
+
+            let list = [];
+            for (const url of [`${API_BASE_URL}/languages`, `${API_ORIGIN}/languages`]) {
+                try {
+                    const res = await fetch(url, {
+                        cache: 'no-store',
+                        signal: AbortSignal.timeout(3000)
+                    });
+                    const json = await res.json().catch(() => null);
+                    const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                    if (res.ok && rows.length > 0) {
+                        list = rows.filter(l => l.is_active !== false);
+                        break;
+                    }
+                } catch (_) {}
+            }
+
+            loadedLanguages = list;
+            if (!list.length) {
+                select.innerHTML = '<option value="">Không có ngôn ngữ từ API</option>';
+                return;
+            }
+
+            select.innerHTML = list.map(l =>
+                `<option value="${l.id}" data-code="${Layout.escapeHtml(String(l.code || '').toLowerCase())}">${Layout.escapeHtml(l.name)} (${String(l.code || '').toUpperCase()})</option>`
+            ).join('');
+
+            if (syncWithUi && !editingPostId) {
+                const uiLang = getUiLangCode();
+                const matched = list.find(l => String(l.code || '').toLowerCase() === uiLang);
+                if (matched) select.value = String(matched.id);
+            }
+        }
+
         async function loadCategoriesForEditor() {
             const select = document.getElementById('postGroupSelect');
             if (!select) return;
@@ -369,13 +378,16 @@
                     signal: AbortSignal.timeout(3000)
                 });
                 const json = await res.json().catch(() => null);
-                if (res.ok && json?.success && Array.isArray(json.data) && json.data.length > 0) {
+                if (res.ok && json?.success && Array.isArray(json.data)) {
                     list = json.data;
                 }
             } catch (_) {}
 
-            if (list.length === 0) list = FALLBACK_CATEGORIES;
             loadedCategories = list;
+            if (!list.length) {
+                select.innerHTML = '<option value="">Không có chuyên mục từ API</option>';
+                return;
+            }
 
             select.innerHTML = list.map(c =>
                 `<option value="${Layout.escapeHtml(String(c.slug || c.id))}" data-category-id="${Number(c.id)}">${Layout.escapeHtml(c.name)}</option>`
@@ -402,12 +414,6 @@
                         break;
                     }
                 } catch (_) {}
-            }
-
-            if (list.length === 0) {
-                list = (window.MockData?.tags && window.MockData.tags.length > 0)
-                    ? window.MockData.tags
-                    : FALLBACK_TAGS;
             }
 
             loadedTags = list.map(t => ({
@@ -449,22 +455,6 @@
                     noPubOption +
                     mine.map(p => `<option value="${p.id}">${Layout.escapeHtml(p.name)}${p.slug ? ` (/${Layout.escapeHtml(p.slug)})` : ''}</option>`).join('');
             } catch (_) {}
-        }
-
-        function renderLanguages(syncWithUi = false) {
-            const select = document.getElementById('postLanguageSelect');
-            if (!select) return;
-            const list = (window.MockData?.languages && window.MockData.languages.length > 0)
-                ? window.MockData.languages.filter(l => l.is_active !== false)
-                : FALLBACK_LANGUAGES;
-            loadedLanguages = list;
-            select.innerHTML = list.map(l => `<option value="${l.id}" data-code="${Layout.escapeHtml(String(l.code || '').toLowerCase())}">${Layout.escapeHtml(l.name)} (${String(l.code || '').toUpperCase()})</option>`).join('');
-
-            if (syncWithUi && !editingPostId) {
-                const uiLang = getUiLangCode();
-                const matched = list.find(l => String(l.code || '').toLowerCase() === uiLang);
-                if (matched) select.value = String(matched.id);
-            }
         }
 
         function switchPageTab(tab) {
@@ -558,8 +548,8 @@
                 id: editingPostId ? `edit-${editingPostId}` : 'new-draft',
                 title: title || tr('editor.untitled_draft', {}, 'Bản nháp chưa đặt tên'),
                 slug: (document.getElementById('postSlug')?.value || '').trim() || generateSlug(title),
-                language_id: document.getElementById('postLanguageSelect')?.value || '1',
-                category_slug: document.getElementById('postGroupSelect')?.value || 'cong-nghe-phan-mem',
+                language_id: document.getElementById('postLanguageSelect')?.value || '',
+                category_slug: document.getElementById('postGroupSelect')?.value || '',
                 publication_id: document.getElementById('postPublicationId')?.value || '',
                 cover_image: (document.getElementById('postThumbnail')?.value || '').trim(),
                 content_html: content,
@@ -582,7 +572,7 @@
 
             document.getElementById('postTitle').value = draft.title || '';
             document.getElementById('postSlug').value = draft.slug || '';
-            document.getElementById('postLanguageSelect').value = draft.language_id || '1';
+            if (draft.language_id) document.getElementById('postLanguageSelect').value = draft.language_id;
             const catSelect = document.getElementById('postGroupSelect');
             if (catSelect && draft.category_slug && [...catSelect.options].some(o => o.value === String(draft.category_slug))) {
                 catSelect.value = String(draft.category_slug);
@@ -745,10 +735,6 @@
                 }
             }
 
-            if (!post && window.MockData?.posts) {
-                post = MockData.posts.find(p => String(p.id) === String(idParam));
-            }
-
             if (!post) return;
             editingPostData = post;
 
@@ -772,16 +758,11 @@
                 handleCoverUrlChange(cover);
             }
 
-            const apiTagIds = Array.isArray(post.tags)
+            selectedTagIds = Array.isArray(post.tags)
                 ? post.tags
                     .map(t => Number(typeof t === 'object' ? t.id : t))
                     .filter(n => Number.isInteger(n) && n > 0)
                 : [];
-            const fallbackTagIds = (window.MockData?.post_tags || [])
-                .filter(pt => String(pt.post_id) === String(post.id))
-                .map(pt => Number(pt.tag_id));
-
-            selectedTagIds = apiTagIds.length > 0 ? apiTagIds : fallbackTagIds;
             renderTagCheckboxes();
 
             if (post.status === 'rejected') {
@@ -856,22 +837,22 @@
             const slug = (document.getElementById('postSlug')?.value || '').trim();
             const contentHtml = (document.getElementById('postContent')?.value || '').trim();
             const langSelect = document.getElementById('postLanguageSelect');
-            const languageId = parseInt(langSelect?.value || '1', 10);
+            const languageId = parseInt(langSelect?.value || '0', 10);
             const selectedLangOption = langSelect?.options[langSelect.selectedIndex];
-            const originalLanguage = (selectedLangOption?.dataset?.code || (languageId === 2 ? 'en' : 'vi')).toLowerCase();
+            const originalLanguage = (selectedLangOption?.dataset?.code || '').toLowerCase() || null;
 
             const groupSelect = document.getElementById('postGroupSelect');
             const selectedOption = groupSelect?.options[groupSelect.selectedIndex];
             const rawCatId = parseInt(selectedOption?.dataset?.categoryId || '0', 10);
             const validIds = new Set(loadedCategories.map(c => Number(c.id)));
-            const categoryId = validIds.has(rawCatId) ? rawCatId : (loadedCategories[0]?.id ? Number(loadedCategories[0].id) : null);
+            const categoryId = validIds.has(rawCatId) ? rawCatId : null;
 
             const publicationIdRaw = document.getElementById('postPublicationId')?.value || '';
             const publicationId = publicationIdRaw && Number.isFinite(Number(publicationIdRaw))
                 ? Number(publicationIdRaw)
                 : null;
 
-            let coverImage = (document.getElementById('postThumbnail')?.value || '').trim();
+            const coverImage = (document.getElementById('postThumbnail')?.value || '').trim();
 
             if (!title) {
                 switchPageTab('write');
@@ -886,14 +867,12 @@
                 return;
             }
 
-           
-
             const payload = {
                 title,
                 slug: slug || generateSlug(title),
                 content_html: contentHtml,
                 cover_image: coverImage,
-                language_id: Number.isFinite(languageId) ? languageId : 1,
+                language_id: Number.isFinite(languageId) && languageId > 0 ? languageId : null,
                 original_language: originalLanguage,
                 category_id: categoryId,
                 publication_id: publicationId,
@@ -921,3 +900,4 @@
     </script>
 </body>
 </html>
+

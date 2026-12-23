@@ -73,15 +73,25 @@
 
     <nav id="appBottomNav"></nav>
 
-    <script src="../assets/js/mock-data.js"></script>
+    <script src="../assets/js/auth-session.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/posts-api.js"></script>
 
     <script>
-        const API_BASE_URL = 'http://localhost:3000/api';
+        const API_ORIGIN = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
+        const API_BASE_URL = `${API_ORIGIN}/api`;
+        const POSTS_API_BASE = `${API_ORIGIN}/posts`;
+
         let currentStatusFilter = 'all';
         let myPostsList = [];
+        let allPublicationsList = [];
         let myPublicationsList = [];
         let isLoadingPosts = false;
         let loadErrorMessage = '';
@@ -98,44 +108,29 @@
 
                 await Promise.all([loadMyPublications(), fetchAndRenderMyPosts()]);
 
-                const refreshOnLangChange = () => {
-                    renderPostCards();
-                };
-
+                const refreshOnLangChange = () => renderPostCards();
                 window.addEventListener('languageChanged', refreshOnLangChange);
                 window.addEventListener('i18n:changed', refreshOnLangChange);
-
-                window.addEventListener('demoStateChanged', () => {
-                    renderPostCards();
-                });
             });
         });
 
         function buildAuthHeaders() {
+            if (window.AuthSession && typeof window.AuthSession.buildHeaders === 'function') {
+                return window.AuthSession.buildHeaders(true);
+            }
             const headers = { 'Content-Type': 'application/json' };
-            const token = localStorage.getItem('auth_token') || '';
+            const token = (localStorage.getItem('auth_token') || '').trim();
             if (token) headers.Authorization = `Bearer ${token}`;
-            const user = (window.Layout && typeof window.Layout.getCurrentUser === 'function')
-                ? window.Layout.getCurrentUser()
-                : JSON.parse(localStorage.getItem('auth_user') || 'null');
-            if (user?.id != null) headers['x-user-id'] = String(user.id);
-            if (user?.role) headers['x-user-role'] = String(user.role).toLowerCase();
             return headers;
         }
 
         function getPostDetailUrl(post) {
-            if (post?.slug) {
-                return `post-detail.html?slug=${encodeURIComponent(post.slug)}`;
-            }
+            if (post?.slug) return `post-detail.html?slug=${encodeURIComponent(post.slug)}`;
             return `post-detail.html?id=${encodeURIComponent(post?.id ?? '')}`;
         }
 
         async function loadMyPublications() {
             const me = window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
-            if (!me) {
-                myPublicationsList = [];
-                return;
-            }
             try {
                 const res = await fetch(`${API_BASE_URL}/publications`, {
                     cache: 'no-store',
@@ -144,15 +139,26 @@
                 });
                 const json = await res.json().catch(() => null);
                 const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
-                myPublicationsList = list.filter(p => !p.owner_id || String(p.owner_id) === String(me.id));
+                allPublicationsList = list;
+
+                if (!me) {
+                    myPublicationsList = [];
+                    return;
+                }
+
+                const owned = list.filter(p => p.owner_id != null && String(p.owner_id) === String(me.id));
+                myPublicationsList = owned.length > 0
+                    ? owned
+                    : list.filter(p => p.owner_id == null);
             } catch (_) {
+                allPublicationsList = [];
                 myPublicationsList = [];
             }
         }
 
         function getPublicationName(pubId) {
             if (pubId == null || pubId === '') return 'Không (Mặc định)';
-            const found = myPublicationsList.find(p => String(p.id) === String(pubId));
+            const found = allPublicationsList.find(p => String(p.id) === String(pubId));
             return found ? found.name : `Publication #${pubId}`;
         }
 
@@ -162,7 +168,7 @@
                 if (loadedFromApi && window.PostsApi && typeof window.PostsApi.updatePost === 'function') {
                     await window.PostsApi.updatePost(postId, { publication_id: pubId });
                 } else if (loadedFromApi) {
-                    const res = await fetch(`http://localhost:3000/posts/${encodeURIComponent(postId)}`, {
+                    const res = await fetch(`${POSTS_API_BASE}/${encodeURIComponent(postId)}`, {
                         method: 'PATCH',
                         headers: buildAuthHeaders(),
                         body: JSON.stringify({ publication_id: pubId })
@@ -183,6 +189,7 @@
                 renderPostCards();
             } catch (err) {
                 Layout.showToast(err?.message || 'Không thể cập nhật Publication.', 'error');
+                renderPostCards();
             }
         }
 
@@ -214,6 +221,11 @@
                             headers: buildAuthHeaders(),
                             signal: AbortSignal.timeout(4000)
                         });
+                        if (res.status === 401) {
+                            Layout.clearSession();
+                            window.location.replace('login.html?redirect=my-posts.html');
+                            return { data: [] };
+                        }
                         const data = await res.json().catch(() => ({}));
                         if (!res.ok || data.success === false) {
                             throw new Error(data.message || `HTTP ${res.status}`);
@@ -230,22 +242,14 @@
                 }
                 throw new Error(I18n.t('myPosts.load_error'));
             } catch (err) {
-                console.warn('API /posts/mine lỗi:', err);
                 isLoadingPosts = false;
                 loadErrorMessage = err?.message || I18n.t('myPosts.load_error');
-
-                const currentUser = Layout.getCurrentUser();
-                if (!currentUser?.id && window.MockData?.posts) {
-                    myPostsList = (MockData.posts || []).filter(p => !p.deleted_at);
-                } else {
-                    myPostsList = [];
-                }
+                myPostsList = [];
                 renderPostCards();
             }
         }
 
         function renderPostCards() {
-            const state = Layout.getDemoState();
             const container = document.getElementById('myPostsListContainer');
 
             if (isLoadingPosts) {
@@ -265,12 +269,12 @@
             document.getElementById('count-draft').textContent = allPosts.filter(p => p.status === 'draft').length;
             document.getElementById('count-rejected').textContent = allPosts.filter(p => p.status === 'rejected').length;
 
-            if (state === 'error' || (!loadedFromApi && loadErrorMessage)) {
+            if (!loadedFromApi && loadErrorMessage) {
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-rose-900/40 rounded-2xl p-8 text-center space-y-3">
                         <i class="fa-solid fa-triangle-exclamation text-rose-500 text-3xl"></i>
                         <h3 class="text-sm font-bold text-white">${Layout.escapeHtml(I18n.t('myPosts.error_title'))}</h3>
-                        <p class="text-xs text-gray-400">${Layout.escapeHtml(loadErrorMessage || I18n.t('myPosts.load_error'))}</p>
+                        <p class="text-xs text-gray-400">${Layout.escapeHtml(loadErrorMessage)}</p>
                         <button type="button" onclick="fetchAndRenderMyPosts()" class="bg-substackOrange text-white text-xs px-4 py-2 rounded-lg">${Layout.escapeHtml(I18n.t('common.retry'))}</button>
                     </div>
                 `;
@@ -278,7 +282,6 @@
             }
 
             let posts = allPosts;
-            if (state === 'empty') posts = [];
             if (currentStatusFilter !== 'all') {
                 posts = posts.filter(p => p.status === currentStatusFilter);
             }
@@ -299,11 +302,28 @@
                 return;
             }
 
-            const pubOptionsHtml = (selectedId) =>
-                `<option value="" ${!selectedId ? 'selected' : ''}>Không (Mặc định)</option>` +
-                myPublicationsList.map(pub =>
-                    `<option value="${pub.id}" ${String(pub.id) === String(selectedId) ? 'selected' : ''}>${Layout.escapeHtml(pub.name)}</option>`
-                ).join('');
+            const pubOptionsHtml = (selectedId) => {
+                const options = [`<option value="" ${selectedId == null || selectedId === '' ? 'selected' : ''}>Không (Mặc định)</option>`];
+                const seenIds = new Set();
+
+                for (const pub of myPublicationsList) {
+                    const key = String(pub.id);
+                    seenIds.add(key);
+                    options.push(
+                        `<option value="${pub.id}" ${selectedId != null && String(pub.id) === String(selectedId) ? 'selected' : ''}>${Layout.escapeHtml(pub.name)}</option>`
+                    );
+                }
+
+                if (selectedId != null && selectedId !== '' && !seenIds.has(String(selectedId))) {
+                    const legacyPub = allPublicationsList.find(p => String(p.id) === String(selectedId));
+                    const label = legacyPub ? legacyPub.name : `Publication #${selectedId}`;
+                    options.push(
+                        `<option value="${selectedId}" selected>${Layout.escapeHtml(label)}</option>`
+                    );
+                }
+
+                return options.join('');
+            };
 
             container.innerHTML = posts.map(post => {
                 const statusBadges = {
@@ -421,3 +441,4 @@
     </script>
 </body>
 </html>
+

@@ -68,6 +68,83 @@ export class FollowsService {
     };
   }
 
+  async getBatchStats(
+    idsRaw?: string | null,
+    currentUserIdRaw?: string | number | null,
+  ) {
+    const ids = Array.from(
+      new Set(
+        String(idsRaw || '')
+          .split(',')
+          .map((s) => this.parseUserId(s.trim()))
+          .filter((n): n is number => n !== null),
+      ),
+    ).slice(0, 100);
+
+    if (ids.length === 0) {
+      return { success: true, data: [] };
+    }
+
+    const currentUserId = this.parseUserId(currentUserIdRaw);
+    const placeholders = ids.map(() => '?').join(',');
+
+    const [followersRows, followingRows, mineRows] = await Promise.all([
+      this.dataSource
+        .query(
+          `SELECT \`following_id\` AS \`user_id\`, COUNT(*) AS \`count\`
+           FROM \`follows\`
+           WHERE \`following_id\` IN (${placeholders})
+           GROUP BY \`following_id\``,
+          ids,
+        )
+        .catch(() => []),
+      this.dataSource
+        .query(
+          `SELECT \`follower_id\` AS \`user_id\`, COUNT(*) AS \`count\`
+           FROM \`follows\`
+           WHERE \`follower_id\` IN (${placeholders})
+           GROUP BY \`follower_id\``,
+          ids,
+        )
+        .catch(() => []),
+      currentUserId
+        ? this.dataSource
+            .query(
+              `SELECT \`following_id\`
+               FROM \`follows\`
+               WHERE \`follower_id\` = ? AND \`following_id\` IN (${placeholders})`,
+              [currentUserId, ...ids],
+            )
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const followersMap = new Map<number, number>();
+    for (const r of followersRows as Array<{ user_id: number | string; count: number | string }>) {
+      followersMap.set(Number(r.user_id), Number(r.count || 0));
+    }
+
+    const followingCountMap = new Map<number, number>();
+    for (const r of followingRows as Array<{ user_id: number | string; count: number | string }>) {
+      followingCountMap.set(Number(r.user_id), Number(r.count || 0));
+    }
+
+    const isFollowingSet = new Set<number>();
+    for (const r of mineRows as Array<{ following_id: number | string }>) {
+      isFollowingSet.add(Number(r.following_id));
+    }
+
+    return {
+      success: true,
+      data: ids.map((id) => ({
+        user_id: String(id),
+        followers_count: followersMap.get(id) ?? 0,
+        following_count: followingCountMap.get(id) ?? 0,
+        is_following: currentUserId ? isFollowingSet.has(id) : false,
+      })),
+    };
+  }
+
   async getStats(
     targetUserIdRaw: string | number,
     currentUserIdRaw?: string | number | null,

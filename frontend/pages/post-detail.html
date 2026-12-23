@@ -154,7 +154,13 @@
     <script src="../assets/js/follows-api.js"></script>
 
     <script>
-        const API_ORIGIN = 'http://localhost:3000';
+        const API_ORIGIN = (
+            window.resolveApiOrigin
+                ? window.resolveApiOrigin()
+                : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                    ? 'http://localhost:3000'
+                    : 'https://api.mikhangduong.id.vn'))
+        ).replace(/\/+$/, '');
         const POSTS_API_BASE = `${API_ORIGIN}/posts`;
         const SAVED_POSTS_KEY = 'saved_post_ids';
         let currentPost = null;

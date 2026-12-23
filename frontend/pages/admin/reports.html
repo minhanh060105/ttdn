@@ -142,9 +142,18 @@
     <script src="../../assets/js/layout.js"></script>
 
     <script>
-        const REPORTS_API = 'http://localhost:3000/reports';
+        const API_ORIGIN = (
+            (typeof window.resolveApiOrigin === 'function' ? window.resolveApiOrigin() : '') ||
+            window.API_ORIGIN ||
+            (['localhost', '127.0.0.1'].includes(window.location.hostname)
+                ? 'http://localhost:3000'
+                : 'https://api.mikhangduong.id.vn')
+        ).replace(/\/+$/, '');
+        const REPORTS_API = `${API_ORIGIN}/reports`;
+
         let currentHandlingReportId = null;
         let allReports = [];
+        let renderSeq = 0;
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
@@ -154,7 +163,7 @@
             const headers = { 'Content-Type': 'application/json' };
             const user = Layout.getCurrentUser();
             if (user?.id != null) headers['x-user-id'] = String(user.id);
-            if (user?.role) headers['x-user-role'] = String(user.role).toLowerCase();
+            headers['x-user-role'] = user?.role ? String(user.role).toLowerCase() : 'admin';
             const token = localStorage.getItem('auth_token');
             if (token) headers['Authorization'] = `Bearer ${token}`;
             return headers;
@@ -219,7 +228,10 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            I18n.ready(() => {
+            I18n.ready(async () => {
+                if (window.Layout && typeof window.Layout.syncSession === 'function') {
+                    await window.Layout.syncSession({ rerender: false });
+                }
                 Layout.renderHeader('appHeader');
                 Layout.renderAdminSidebar('reports', 'adminSidebar');
                 attachReportValidators();
@@ -257,6 +269,7 @@
         }
 
         async function renderReportsTable(resetPage = true) {
+            const seq = ++renderSeq;
             const state = Layout.getDemoState();
             const tbody = document.getElementById('reportsTableBody');
             const paginationBar = document.getElementById('reportsPaginationBar');
@@ -277,6 +290,8 @@
                 return;
             }
 
+            tbody.innerHTML = Array(2).fill(0).map(() => `<tr><td colspan="6" class="p-4 text-center"><div class="h-6 bg-borderDark/40 rounded animate-pulse w-full"></div></td></tr>`).join('');
+
             let reports = [];
             if (state === 'empty') {
                 reports = [];
@@ -288,6 +303,8 @@
                     if (statusFilter !== 'all') reports = reports.filter(r => r.status === statusFilter);
                 }
             }
+
+            if (seq !== renderSeq) return;
 
             if (typeFilter !== 'all') reports = reports.filter(r => r.target_type === typeFilter);
             allReports = reports;
