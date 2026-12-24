@@ -192,6 +192,7 @@
 
     <nav id="appBottomNav"></nav>
 
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/views-helper.js"></script>
     <script src="../assets/js/layout.js"></script>
@@ -215,17 +216,37 @@
         const PREFERRED_CATEGORY_IDS_KEY = 'preferred_category_ids';
         const POSTS_PER_PAGE = 5;
         const SUGGESTED_PAGE_SIZE = 8;
+        const CACHE_TTL_MS = 60000;
 
         const FALLBACK_CATEGORIES = [
-            { id: 1, slug: 'cong-nghe-ai', name: 'Công nghệ & AI' },
-            { id: 2, slug: 'lap-trinh-ky-thuat-phan-mem', name: 'Lập trình & Kỹ thuật phần mềm' },
-            { id: 3, slug: 'ha-tang-cloud-devops', name: 'Hạ tầng, Cloud & DevOps' },
-            { id: 4, slug: 'thiet-ke-san-pham-ux', name: 'Thiết kế, Sản phẩm & UX' },
-            { id: 5, slug: 'kinh-te-tai-chinh-khoi-nghiep', name: 'Kinh tế, Tài chính & Khởi nghiệp' },
-            { id: 6, slug: 'khoa-hoc-giao-duc', name: 'Khoa học & Giáo dục' },
-            { id: 7, slug: 'xa-hoi-phap-luat-chinh-sach', name: 'Xã hội, Pháp luật & Chính sách' },
-            { id: 8, slug: 'van-hoa-doi-song-goc-nhin', name: 'Văn hóa, Đời sống & Góc nhìn' }
+            { id: 1, slug: 'cong-nghe-phan-mem', name: 'Công nghệ & Phần mềm', name_en: 'Technology & Software' },
+            { id: 2, slug: 'tri-tue-nhan-tao', name: 'Trí tuệ nhân tạo (AI)', name_en: 'Artificial Intelligence (AI)' },
+            { id: 3, slug: 'kinh-doanh-startup', name: 'Kinh doanh & Startup', name_en: 'Business & Startup' },
+            { id: 4, slug: 'tai-chinh-ca-nhan', name: 'Tài chính cá nhân', name_en: 'Personal Finance' },
+            { id: 5, slug: 'thiet-ke-ui-ux', name: 'Thiết kế UI/UX', name_en: 'UI/UX Design' },
+            { id: 6, slug: 'van-hoa-doi-song', name: 'Văn hóa & Đời sống', name_en: 'Culture & Lifestyle' }
         ];
+
+        const CATEGORY_EN_MAP = {
+            'cong-nghe-ai': 'Technology & AI',
+            'cong-nghe-va-ai': 'Technology & AI',
+            'cong-nghe-phan-mem': 'Technology & Software',
+            'lap-trinh-ky-thuat-phan-mem': 'Programming & Software Engineering',
+            'ha-tang-cloud-devops': 'Infrastructure, Cloud & DevOps',
+            'thiet-ke-san-pham-ux': 'Design, Product & UX',
+            'thiet-ke-ui-ux': 'UI/UX Design',
+            'kinh-te-tai-chinh-khoi-nghiep': 'Business, Finance & Startups',
+            'khoa-hoc-giao-duc': 'Science & Education',
+            'xa-hoi-phap-luat-chinh-sach': 'Society, Law & Policy',
+            'van-hoa-doi-song-goc-nhin': 'Culture, Lifestyle & Perspectives',
+            'van-hoa-doi-song': 'Culture & Lifestyle',
+            'tri-tue-nhan-tao': 'Artificial Intelligence (AI)',
+            'tri-tue-nhan-tao-ai': 'Artificial Intelligence (AI)',
+            'ai': 'Artificial Intelligence (AI)',
+            'artificial-intelligence': 'Artificial Intelligence (AI)',
+            'kinh-doanh-startup': 'Business & Startup',
+            'tai-chinh-ca-nhan': 'Personal Finance'
+        };
 
         let currentFeedMode = 'for_you';
         let currentSelectedCategory = 'all';
@@ -247,8 +268,53 @@
         const followStatusMap = new Map();
         const followInFlightMap = new Map();
 
+        function readSessionCache(key) {
+            try {
+                const raw = sessionStorage.getItem(key);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || parsed.expiresAt <= Date.now()) return null;
+                return parsed.data;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function writeSessionCache(key, data, ttlMs = CACHE_TTL_MS) {
+            try {
+                sessionStorage.setItem(key, JSON.stringify({ expiresAt: Date.now() + ttlMs, data }));
+            } catch (_) {}
+        }
+
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function getCurrentLangCode() {
+            const raw = window.I18n ? I18n.getCurrentLang() : (localStorage.getItem('lang') || 'vi');
+            return String(raw).trim().toLowerCase().slice(0, 2) === 'en' ? 'en' : 'vi';
+        }
+
+        function normalizeSlug(v = '') {
+            return String(v)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        function getLocalizedCategoryName(cat, lang = getCurrentLangCode()) {
+            if (!cat) return '';
+            if (lang === 'en') {
+                if (cat.name_en) return String(cat.name_en);
+                if (cat.label_en) return String(cat.label_en);
+                const bySlug = CATEGORY_EN_MAP[normalizeSlug(cat.slug || '')];
+                if (bySlug) return bySlug;
+                const byName = CATEGORY_EN_MAP[normalizeSlug(cat.name || '')];
+                if (byName) return byName;
+            }
+            return String(cat.name_vi || cat.name || cat.slug || '');
         }
 
         function escapeAttrSelector(value) {
@@ -344,12 +410,9 @@
             try { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes)); } catch (_) {}
         }
 
-        function createClippedNote({ content = '', imageUrl = '', sourcePost = null }) {
+        async function createClippedNote({ content = '', imageUrl = '', sourcePost = null }) {
             const currentUser = Layout.getCurrentUser();
-            const notes = getNotesStore();
-            const newNote = {
-                id: Date.now(),
-                author_id: currentUser?.id != null ? Number(currentUser.id) : 3,
+            const payload = {
                 content: String(content || '').trim(),
                 image_url: String(imageUrl || '').trim() || null,
                 source_post: sourcePost ? {
@@ -357,12 +420,35 @@
                     title: sourcePost.title || '',
                     slug: sourcePost.slug || '',
                     author_name: sourcePost.author?.display_name || sourcePost.author_name || ''
-                } : null,
-                created_at: new Date().toISOString()
+                } : null
             };
-            notes.unshift(newNote);
-            saveNotesStore(notes);
-            return newNote;
+
+            const fetcher = window.AuthSession?.authFetch || fetch;
+            const headers = { 'Content-Type': 'application/json' };
+            if (currentUser?.id != null) headers['x-user-id'] = String(currentUser.id);
+
+            const res = await fetcher(`${API_BASE_URL}/notes`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload)
+            });
+
+            if (res.ok) {
+                const json = await res.json().catch(() => null);
+                const savedNote = json?.data || {
+                    ...payload,
+                    id: Date.now(),
+                    author_id: currentUser?.id != null ? Number(currentUser.id) : 0,
+                    created_at: new Date().toISOString()
+                };
+                const notes = getNotesStore();
+                notes.unshift(savedNote);
+                saveNotesStore(notes);
+                return savedNote;
+            }
+
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error(errJson.message || `HTTP ${res.status}`);
         }
 
         function hasSavedNoteForPost(post) {
@@ -402,38 +488,40 @@
             modal.classList.remove('flex');
         }
 
-        async function fetchSuggestedAuthorsOnce(limit = 50, force = false) {
+        async function fetchSuggestedAuthorsOnce(limit = 12, force = false) {
             const currentUser = Layout.getCurrentUser?.();
             const userIdKey = Layout.isLoggedIn() && currentUser?.id != null ? String(currentUser.id) : 'guest';
             const prefIds = getPreferredCategoryIds();
-            const cacheKey = `${userIdKey}:${prefIds.join(',')}`;
+            const cacheKey = `${userIdKey}:${prefIds.join(',')}:${limit}`;
 
             if (!force && suggestedAuthorsCacheKey === cacheKey && suggestedAuthorsCache.length > 0) {
                 return suggestedAuthorsCache;
+            }
+            if (!force) {
+                const cached = readSessionCache(`suggested_authors:${cacheKey}`);
+                if (Array.isArray(cached) && cached.length > 0) {
+                    suggestedAuthorsCacheKey = cacheKey;
+                    suggestedAuthorsCache = cached;
+                    return cached;
+                }
             }
             if (!force && suggestedAuthorsInFlight && suggestedAuthorsCacheKey === cacheKey) {
                 return suggestedAuthorsInFlight;
             }
 
             suggestedAuthorsCacheKey = cacheKey;
-            const headers = {};
-            if (Layout.isLoggedIn() && currentUser?.id != null) {
-                headers['x-user-id'] = String(currentUser.id);
-            }
-
             const params = new URLSearchParams({ limit: String(limit) });
             if (prefIds.length > 0) params.set('interests', prefIds.join(','));
 
             suggestedAuthorsInFlight = (async () => {
                 try {
                     const res = await fetch(`${API_BASE_URL}/users/suggested-authors?${params.toString()}`, {
-                        headers,
-                        cache: 'no-store',
                         signal: AbortSignal.timeout(4000)
                     });
                     const json = await res.json().catch(() => null);
                     const list = Array.isArray(json?.data) ? json.data : [];
                     suggestedAuthorsCache = list;
+                    writeSessionCache(`suggested_authors:${cacheKey}`, list);
                     return list;
                 } catch (_) {
                     return [];
@@ -533,20 +621,24 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            document.getElementById('savePostNoteForm')?.addEventListener('submit', (e) => {
+            document.getElementById('savePostNoteForm')?.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 if (!pendingClipPost) return;
                 const content = document.getElementById('clippedNoteContent')?.value || '';
                 const imageUrl = document.getElementById('clippedNoteImage')?.value || '';
-                createClippedNote({ content, imageUrl, sourcePost: pendingClipPost });
 
-                const saved = getSavedPostIds();
-                saved.add(String(pendingClipPost.id));
-                localStorage.setItem(SAVED_POSTS_KEY, JSON.stringify(Array.from(saved)));
+                try {
+                    await createClippedNote({ content, imageUrl, sourcePost: pendingClipPost });
+                    const saved = getSavedPostIds();
+                    saved.add(String(pendingClipPost.id));
+                    localStorage.setItem(SAVED_POSTS_KEY, JSON.stringify(Array.from(saved)));
 
-                closeSavePostNoteModal();
-                renderFeedUI(false);
-                Layout.showToast(tr('feed.note_saved', {}, 'Đã lưu ghi chú vào My Notes.'), 'success');
+                    closeSavePostNoteModal();
+                    renderFeedUI(false);
+                    Layout.showToast(tr('feed.note_saved', {}, 'Đã lưu ghi chú vào My Notes.'), 'success');
+                } catch (err) {
+                    Layout.showToast(err?.message || 'Không lưu được ghi chú lên máy chủ.', 'error');
+                }
             });
 
             document.addEventListener('keydown', (e) => {
@@ -563,9 +655,11 @@
 
                 initRoleUI();
                 syncFeedModeTabsUI();
-                await renderCategoryFilterChips();
                 initInfiniteScroll();
-                await fetchHomeFeed(true);
+                await Promise.all([
+                    renderCategoryFilterChips(),
+                    fetchHomeFeed(true)
+                ]);
 
                 document.addEventListener('click', (e) => {
                     if (!e.target.closest('[data-menu-wrap]')) closeAllActionMenus();
@@ -582,8 +676,10 @@
                         Layout.renderBottomNav('home', 'appBottomNav');
                         initRoleUI();
                         syncFeedModeTabsUI();
-                        await renderCategoryFilterChips();
-                        await fetchHomeFeed(true);
+                        await Promise.all([
+                            renderCategoryFilterChips(),
+                            fetchHomeFeed(true)
+                        ]);
                     }, 80);
                 };
 
@@ -687,15 +783,19 @@
             const container = document.getElementById('tagFilterBar');
             if (!container) return;
 
-            let categories = [];
-            try {
-                const res = await fetch(`${API_BASE_URL}/categories`, { signal: AbortSignal.timeout(2500) });
-                const result = await res.json();
-                if (res.ok && result.success && Array.isArray(result.data) && result.data.length > 0) {
-                    categories = result.data;
+            const lang = getCurrentLangCode();
+            let categories = readSessionCache(`categories:${lang}`) || [];
+            if (categories.length === 0) {
+                try {
+                    const res = await fetch(`${API_BASE_URL}/categories`, { signal: AbortSignal.timeout(2500) });
+                    const result = await res.json();
+                    if (res.ok && result.success && Array.isArray(result.data) && result.data.length > 0) {
+                        categories = result.data;
+                        writeSessionCache(`categories:${lang}`, categories, 300000);
+                    }
+                } catch (_) {
+                    categories = [];
                 }
-            } catch (_) {
-                categories = [];
             }
 
             if (categories.length === 0) {
@@ -712,7 +812,8 @@
                 const cls = active
                     ? 'px-3.5 py-1.5 rounded-full border border-substackOrange bg-substackOrange text-white font-medium whitespace-nowrap transition'
                     : 'px-3.5 py-1.5 rounded-full border border-borderDark bg-cardBg hover:border-substackOrange text-gray-300 font-medium whitespace-nowrap transition';
-                return `<button type="button" onclick="filterByCategory('${Layout.escapeHtml(key)}')" data-cat-id="${Layout.escapeHtml(key)}" class="${cls}">${Layout.escapeHtml(cat.name)}</button>`;
+                const label = getLocalizedCategoryName(cat, lang);
+                return `<button type="button" onclick="filterByCategory('${Layout.escapeHtml(key)}')" data-cat-id="${Layout.escapeHtml(key)}" class="${cls}">${Layout.escapeHtml(label)}</button>`;
             }).join('');
 
             const allActive = currentSelectedCategory === 'all';
@@ -722,7 +823,7 @@
 
             container.innerHTML = `
                 <button type="button" onclick="filterByCategory('all')" data-cat-id="all" class="${allCls}">
-                    ${Layout.escapeHtml(tr('feed.for_you', {}, 'Đề xuất cho bạn'))}
+                    ${Layout.escapeHtml(tr('feed.for_you', {}, lang === 'en' ? 'For You' : 'Đề xuất cho bạn'))}
                 </button>
                 ${chipsHTML}
             `;
@@ -789,28 +890,32 @@
             let loadedPosts = [];
 
             try {
-                const lang = (window.I18n ? I18n.getCurrentLang() : 'vi').toLowerCase().slice(0, 2);
+                const lang = getCurrentLangCode();
                 const seenIds = getSeenPostIds();
                 const prefCategoryIds = getPreferredCategoryIds();
-                const user = Layout.getCurrentUser?.();
-                const headers = {};
-                if (Layout.isLoggedIn() && user?.id != null) {
-                    headers['x-user-id'] = String(user.id);
-                }
+                const isFollowingMode = currentFeedMode === 'following';
 
                 const qs = new URLSearchParams({
                     lang,
                     strict_lang: '1',
-                    feed: currentFeedMode,
-                    seen: seenIds.join(',')
+                    feed: currentFeedMode
                 });
-                if (prefCategoryIds.length > 0) {
+                if (!isFollowingMode && seenIds.length > 0) {
+                    qs.set('seen', seenIds.join(','));
+                }
+                if (!isFollowingMode && prefCategoryIds.length > 0) {
                     qs.set('categoryIds', prefCategoryIds.join(','));
                 }
 
-                const res = await fetch(`${POSTS_API_BASE}?${qs.toString()}`, {
+                const token = window.AuthSession?.getToken?.();
+                const headers = token ? { Authorization: `Bearer ${token}` } : {};
+                const fetcher = typeof window.AuthSession?.authFetch === 'function'
+                    ? window.AuthSession.authFetch
+                    : fetch;
+
+                const res = await fetcher(`${POSTS_API_BASE}?${qs.toString()}`, {
+                    credentials: 'include',
                     headers,
-                    cache: 'no-store',
                     signal: AbortSignal.timeout(4000)
                 });
                 const result = await res.json().catch(() => ({}));
@@ -819,13 +924,19 @@
                     throw new Error(result.message || `HTTP ${res.status}`);
                 }
 
-                loadedPosts = result.data;
+                loadedPosts = result.data.filter(p => {
+                    const postLang = String(p.lang || p.language || p.locale || '').toLowerCase().slice(0, 2);
+                    if (postLang && postLang !== lang) return false;
+                    return true;
+                });
+
                 if (currentSelectedCategory !== 'all') {
                     const selectedCat = (window.__loadedCategories || []).find(
                         c => String(c.id ?? c.slug ?? c.name) === String(currentSelectedCategory)
                     );
                     loadedPosts = loadedPosts.filter(p =>
                         String(p.category_id) === String(currentSelectedCategory) ||
+                        (selectedCat?.id != null && String(p.category_id) === String(selectedCat.id)) ||
                         (selectedCat?.slug && (p.category?.slug === selectedCat.slug || p.category_slug === selectedCat.slug))
                     );
                 }
@@ -838,8 +949,10 @@
 
             allFeedPosts = loadedPosts;
             renderFeedUI(true);
-            renderPopularPosts();
-            renderRecommendedAuthors();
+            setTimeout(() => {
+                renderPopularPosts();
+                renderRecommendedAuthors();
+            }, 0);
         }
 
         function buildPostCardHtml(post, savedIds) {
@@ -927,8 +1040,8 @@
 
                     <div class="pt-3 border-t border-borderDark flex items-center justify-between text-xs text-gray-400">
                         <div class="flex items-center space-x-3">
-                            <button type="button" onclick="handleFeedReaction('${post.id}', 'like', this)" class="flex items-center space-x-1.5 ${isLiked ? 'text-substackOrange' : 'hover:text-substackOrange'} transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
-                                <i class="fa-regular fa-thumbs-up"></i>
+                            <button type="button" onclick="handleFeedReaction('${post.id}', 'like', this)" class="flex items-center space-x-1.5 ${isLiked ? 'text-substackOrange font-bold' : 'hover:text-substackOrange'} transition py-1 px-2.5 rounded-lg hover:bg-cardBg border border-transparent hover:border-borderDark">
+                                <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-thumbs-up"></i>
                                 <span>${Layout.escapeHtml(tr('feed.like', {}, 'Thích'))}</span>
                                 <span class="reaction-count font-bold ml-0.5">${likesCount}</span>
                             </button>
@@ -993,13 +1106,19 @@
             if (allFeedPosts.length === 0) {
                 loader.classList.add('hidden');
                 endText.classList.add('hidden');
+                const emptyTitle = currentFeedMode === 'following'
+                    ? tr('feed.empty_following_title', {}, 'Chưa có bài viết từ người bạn đang theo dõi')
+                    : tr('feed.empty_topic_title', {}, 'Chưa có bài viết nào ở mục này');
+                const emptyDesc = currentFeedMode === 'following'
+                    ? tr('feed.empty_following_desc', {}, 'Hãy theo dõi thêm tác giả hoặc chuyển về Đề xuất cho bạn.')
+                    : tr('feed.empty_topic_desc', {}, 'Hãy chọn đề xuất khác hoặc quay lại xem tất cả nội dung.');
                 container.innerHTML = `
                     <div class="bg-sidebarBg border border-borderDark rounded-2xl p-10 text-center space-y-3">
                         <div class="w-14 h-14 bg-borderDark/60 text-gray-400 rounded-full flex items-center justify-center mx-auto text-2xl">
                             <i class="fa-regular fa-folder-open"></i>
                         </div>
-                        <h3 class="text-base font-bold text-white">${Layout.escapeHtml(tr('feed.empty_topic_title', {}, 'Chưa có bài viết nào ở mục này'))}</h3>
-                        <p class="text-xs text-gray-400 max-w-sm mx-auto">${Layout.escapeHtml(tr('feed.empty_topic_desc', {}, 'Hãy chọn đề xuất khác hoặc quay lại xem tất cả nội dung.'))}</p>
+                        <h3 class="text-base font-bold text-white">${Layout.escapeHtml(emptyTitle)}</h3>
+                        <p class="text-xs text-gray-400 max-w-sm mx-auto">${Layout.escapeHtml(emptyDesc)}</p>
                         <button type="button" onclick="currentFeedMode='for_you'; syncFeedModeTabsUI(); filterByCategory('all')" class="mt-2 bg-substackOrange text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow">
                             ${Layout.escapeHtml(tr('feed.explore_all', {}, 'Khám phá tất cả'))}
                         </button>
@@ -1019,7 +1138,9 @@
             currentPage = Math.ceil(renderedCount / POSTS_PER_PAGE);
             hasMorePosts = renderedCount < allFeedPosts.length;
 
-            markPostsAsSeenOnFeed(slice);
+            if (currentFeedMode !== 'following') {
+                markPostsAsSeenOnFeed(slice);
+            }
             endText.classList.toggle('hidden', hasMorePosts);
 
             scheduleFollowSync(slice.map(post => post.author_id));
@@ -1042,7 +1163,9 @@
                     container.insertAdjacentHTML('beforeend', nextSlice.map(post => buildPostCardHtml(post, savedIds)).join(''));
                     renderedCount = nextEnd;
                     currentPage = Math.ceil(renderedCount / POSTS_PER_PAGE);
-                    markPostsAsSeenOnFeed(nextSlice);
+                    if (currentFeedMode !== 'following') {
+                        markPostsAsSeenOnFeed(nextSlice);
+                    }
                     scheduleFollowSync(nextSlice.map(post => post.author_id));
                 }
 
@@ -1137,6 +1260,26 @@
             });
         }
 
+        function formatInlineCommentHtml(rawText = '') {
+            const text = String(rawText || '');
+            const match = text.match(/^(@[A-Za-z0-9_.-]+)\s*(?:\r?\n|\s)+([\s\S]*)$/);
+            if (match) {
+                const handle = Layout.escapeHtml(match[1]);
+                const body = Layout.escapeHtml(match[2]);
+                return `<span class="text-substackOrange font-semibold mr-1">${handle}</span><span class="inline-block pl-2 border-l border-substackOrange/40 text-gray-200">${body}</span>`;
+            }
+            return `<span class="text-gray-300">${Layout.escapeHtml(text)}</span>`;
+        }
+
+        function replyInlineComment(postId, handle) {
+            const input = document.getElementById(`inline-comment-input-${postId}`);
+            if (!input) return;
+            if (handle && !input.value.includes(`@${handle}`)) {
+                input.value = `@${handle} ${input.value.trimStart()}`.trimEnd() + ' ';
+            }
+            input.focus();
+        }
+
         async function loadPostComments(postId) {
             if (!window.InteractionsApi) return;
             try {
@@ -1150,10 +1293,11 @@
                             const cMenuId = `cmt-menu-${postId}-${c.id}`;
                             const encodedText = encodeURIComponent(c.content || '');
                             const cName = c.author?.display_name || 'Độc giả';
+                            const cHandle = c.author?.handle || '';
                             const cAvatarHtml = Layout.renderAvatar({
                                 src: c.author?.avatar_url,
                                 name: cName,
-                                handle: c.author?.handle,
+                                handle: cHandle,
                                 sizeClass: 'w-5 h-5',
                                 textClass: 'text-[9px]'
                             });
@@ -1163,10 +1307,11 @@
                                         ${cAvatarHtml}
                                         <div class="flex-1 min-w-0">
                                             <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(cName)}:</span>
-                                            <span class="text-gray-300 ml-1 break-words">${Layout.escapeHtml(c.content)}</span>
+                                            <span class="ml-1 break-words">${formatInlineCommentHtml(c.content)}</span>
                                         </div>
                                     </div>
-                                    <div class="relative flex-shrink-0" data-menu-wrap>
+                                    <div class="flex items-center gap-1 flex-shrink-0" data-menu-wrap>
+                                        <button type="button" onclick="replyInlineComment('${postId}', '${Layout.escapeHtml(cHandle)}')" class="text-[10px] text-gray-400 hover:text-substackOrange px-1.5 py-0.5 rounded">Trả lời</button>
                                         <button type="button" onclick="toggleActionMenu('${cMenuId}', this)" class="text-gray-500 hover:text-white px-1.5 py-0.5 rounded" title="Tùy chọn bình luận">
                                             <i class="fa-solid fa-ellipsis text-[11px]"></i>
                                         </button>
@@ -1197,18 +1342,38 @@
         }
 
         async function handleFeedReaction(postId, type, btn) {
+            if (!btn || btn.dataset.busy === '1') return;
             Layout.requireAuth(async () => {
+                btn.dataset.busy = '1';
                 const countSpan = btn.querySelector('.reaction-count');
-                const currentCount = parseInt(countSpan.textContent || '0', 10);
+                const iconEl = btn.querySelector('i.fa-thumbs-up');
+                const currentCount = parseInt(countSpan?.textContent || '0', 10) || 0;
                 try {
                     const res = await window.InteractionsApi.toggleReaction(postId, type);
-                    const total = res?.data?.total ?? currentCount;
-                    const active = !!res?.data?.user_reaction;
-                    countSpan.textContent = String(total);
+                    const data = res?.data || {};
+                    const action = res?.action;
+                    const total = Number.isFinite(Number(data.total)) ? Number(data.total) : currentCount;
+                    const active =
+                        data.my_reaction != null
+                            ? Boolean(data.my_reaction)
+                            : data.user_reaction != null
+                                ? Boolean(data.user_reaction)
+                                : action === 'added' || action === 'updated';
+                    if (countSpan) countSpan.textContent = String(Math.max(0, total));
                     btn.classList.toggle('text-substackOrange', active);
-                    Layout.showToast(active ? tr('feed.liked', {}, 'Bạn đã thích bài viết!') : tr('feed.unliked', {}, 'Đã bỏ thích bài viết.'), active ? 'success' : 'info');
+                    btn.classList.toggle('font-bold', active);
+                    if (iconEl) {
+                        iconEl.classList.toggle('fa-solid', active);
+                        iconEl.classList.toggle('fa-regular', !active);
+                    }
+                    Layout.showToast(
+                        active ? tr('feed.liked', {}, 'Bạn đã thích bài viết!') : tr('feed.unliked', {}, 'Đã bỏ thích bài viết.'),
+                        active ? 'success' : 'info'
+                    );
                 } catch (err) {
                     Layout.showToast(err?.message || tr('feed.reaction_error', {}, 'Lỗi thả cảm xúc.'), 'error');
+                } finally {
+                    delete btn.dataset.busy;
                 }
             });
         }
@@ -1232,10 +1397,11 @@
                     const cMenuId = `cmt-menu-${postId}-${commentId}`;
                     const encodedText = encodeURIComponent(c?.content || content);
                     const cName = c?.author?.display_name || user.display_name;
+                    const cHandle = c?.author?.handle || user.handle || '';
                     const cAvatarHtml = Layout.renderAvatar({
                         src: c?.author?.avatar_url || user.avatar_url,
                         name: cName,
-                        handle: c?.author?.handle || user.handle,
+                        handle: cHandle,
                         sizeClass: 'w-5 h-5',
                         textClass: 'text-[9px]'
                     });
@@ -1245,10 +1411,11 @@
                                 ${cAvatarHtml}
                                 <div class="flex-1 min-w-0">
                                     <span class="font-bold text-white text-[11px]">${Layout.escapeHtml(cName)}:</span>
-                                    <span class="text-gray-300 ml-1 break-words">${Layout.escapeHtml(c?.content || content)}</span>
+                                    <span class="ml-1 break-words">${formatInlineCommentHtml(c?.content || content)}</span>
                                 </div>
                             </div>
-                            <div class="relative flex-shrink-0" data-menu-wrap>
+                            <div class="flex items-center gap-1 flex-shrink-0" data-menu-wrap>
+                                <button type="button" onclick="replyInlineComment('${postId}', '${Layout.escapeHtml(cHandle)}')" class="text-[10px] text-gray-400 hover:text-substackOrange px-1.5 py-0.5 rounded">Trả lời</button>
                                 <button type="button" onclick="toggleActionMenu('${cMenuId}', this)" class="text-gray-500 hover:text-white px-1.5 py-0.5 rounded" title="Tùy chọn bình luận">
                                     <i class="fa-solid fa-ellipsis text-[11px]"></i>
                                 </button>
@@ -1288,6 +1455,11 @@
                     followStatusMap.set(key, isFollowing);
                     applyFollowButtonsUI(key, isFollowing);
                     Layout.showToast(res?.message || (isFollowing ? tr('profile.follow_success', {}, 'Đã theo dõi tác giả!') : tr('profile.unfollow_success', {}, 'Đã hủy theo dõi tác giả.')), 'success');
+
+                    if (currentFeedMode === 'following' && !isFollowing) {
+                        fetchHomeFeed(true);
+                        return;
+                    }
 
                     if (isFollowing) {
                         const row = btn?.closest('[data-suggested-row]');
@@ -1387,7 +1559,7 @@
             if (!container) return;
 
             const currentUser = Layout.getCurrentUser?.();
-            const apiAuthors = await fetchSuggestedAuthorsOnce(50, false);
+            const apiAuthors = await fetchSuggestedAuthorsOnce(12, false);
 
             if (Array.isArray(apiAuthors) && apiAuthors.length > 0) {
                 const filtered = apiAuthors.filter(u => !followStatusMap.get(String(u.id)));

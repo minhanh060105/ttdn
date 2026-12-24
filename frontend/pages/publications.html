@@ -94,7 +94,7 @@
                         <input type="text" id="pubName" required oninput="autoFillSlug(this.value)" placeholder="VD: Góc Kỹ Thuật Backend" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange">
                     </div>
                     <div>
-                        <label class="block text-gray-400 mb-1">Lĩnh vực chính</label>
+                        <label class="block text-gray-400 mb-1" data-i18n="pub.field_category">Lĩnh vực chính</label>
                         <select id="pubCategory" class="w-full bg-darkBg border border-borderDark rounded-xl p-2.5 text-white focus:outline-none focus:border-substackOrange"></select>
                     </div>
                 </div>
@@ -163,6 +163,7 @@
 
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/layout.js"></script>
 
     <script>
@@ -177,12 +178,12 @@
         const PUB_META_KEY = 'publication_category_meta_v1';
         const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
         const CATEGORIES = [
-            { slug: 'cong-nghe-phan-mem', name: 'Công nghệ & Phần mềm' },
-            { slug: 'tri-tue-nhan-tao', name: 'Trí tuệ nhân tạo (AI)' },
-            { slug: 'kinh-doanh-startup', name: 'Kinh doanh & Startup' },
-            { slug: 'tai-chinh-ca-nhan', name: 'Tài chính cá nhân' },
-            { slug: 'thiet-ke-ui-ux', name: 'Thiết kế UI/UX' },
-            { slug: 'van-hoa-doi-song', name: 'Văn hóa & Đời sống' }
+            { slug: 'cong-nghe-phan-mem', name: 'Công nghệ & Phần mềm', name_en: 'Technology & Software' },
+            { slug: 'tri-tue-nhan-tao', name: 'Trí tuệ nhân tạo (AI)', name_en: 'Artificial Intelligence (AI)' },
+            { slug: 'kinh-doanh-startup', name: 'Kinh doanh & Startup', name_en: 'Business & Startup' },
+            { slug: 'tai-chinh-ca-nhan', name: 'Tài chính cá nhân', name_en: 'Personal Finance' },
+            { slug: 'thiet-ke-ui-ux', name: 'Thiết kế UI/UX', name_en: 'UI/UX Design' },
+            { slug: 'van-hoa-doi-song', name: 'Văn hóa & Đời sống', name_en: 'Culture & Lifestyle' }
         ];
 
         let activeTab = 'all';
@@ -193,6 +194,11 @@
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function getUiLangCode() {
+            const raw = window.I18n ? I18n.getCurrentLang() : (localStorage.getItem('lang') || 'vi');
+            return String(raw).trim().toLowerCase().slice(0, 2) === 'en' ? 'en' : 'vi';
         }
 
         function toSlug(str) {
@@ -215,13 +221,22 @@
         }
 
         function getAuthHeaders(includeJson = true) {
-            const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+            const token = window.AuthSession?.getToken
+                ? window.AuthSession.getToken()
+                : (localStorage.getItem('auth_token') || localStorage.getItem('token') || '');
             const me = getCurrentUser();
             const headers = {};
             if (includeJson) headers['Content-Type'] = 'application/json';
             if (token) headers['Authorization'] = `Bearer ${token}`;
             if (me?.id != null) headers['x-user-id'] = String(me.id);
             return headers;
+        }
+
+        async function apiRequest(url, options = {}) {
+            if (window.AuthSession && typeof window.AuthSession.authFetch === 'function') {
+                return window.AuthSession.authFetch(url, options);
+            }
+            return fetch(url, { credentials: 'include', ...options });
         }
 
         function triggerImageUpload(kind) {
@@ -270,7 +285,7 @@
             formData.append('file', file);
             formData.append('folder', `publications/${kind}`);
             try {
-                const res = await fetch(`${API_BASE_URL}/upload`, {
+                const res = await apiRequest(`${API_BASE_URL}/upload`, {
                     method: 'POST',
                     headers: getAuthHeaders(false),
                     body: formData,
@@ -335,21 +350,28 @@
         }
 
         function getCategoryName(slug) {
-            return CATEGORIES.find(c => c.slug === slug)?.name || 'Công nghệ & Phần mềm';
+            const lang = getUiLangCode();
+            const found = CATEGORIES.find(c => c.slug === slug);
+            if (!found) return lang === 'en' ? 'Technology & Software' : 'Công nghệ & Phần mềm';
+            return lang === 'en' ? (found.name_en || found.name) : found.name;
         }
 
         function renderCategorySelect(selectedSlug = 'cong-nghe-phan-mem') {
             const sel = document.getElementById('pubCategory');
             if (!sel) return;
             sel.innerHTML = CATEGORIES.map(c =>
-                `<option value="${c.slug}" ${c.slug === selectedSlug ? 'selected' : ''}>${Layout.escapeHtml(c.name)}</option>`
+                `<option value="${c.slug}" ${c.slug === selectedSlug ? 'selected' : ''}>${Layout.escapeHtml(getCategoryName(c.slug))}</option>`
             ).join('');
         }
 
         function renderCategoryChips() {
             const wrap = document.getElementById('pubCategoryChips');
             if (!wrap) return;
-            const allItems = [{ slug: 'all', name: 'Tất cả lĩnh vực' }, ...CATEGORIES];
+            const lang = getUiLangCode();
+            const allItems = [
+                { slug: 'all', name: lang === 'en' ? 'All categories' : 'Tất cả lĩnh vực' },
+                ...CATEGORIES.map(c => ({ slug: c.slug, name: getCategoryName(c.slug) }))
+            ];
             wrap.innerHTML = allItems.map(item => {
                 const active = activeCategoryFilter === item.slug;
                 const cls = active
@@ -381,6 +403,8 @@
                     Layout.renderHeader('appHeader');
                     Layout.renderSidebar('publications', 'appSidebar');
                     Layout.renderBottomNav('publications', 'appBottomNav');
+                    renderCategoryChips();
+                    renderCategorySelect(document.getElementById('pubCategory')?.value || 'cong-nghe-phan-mem');
                     renderPublications();
                 };
                 window.addEventListener('languageChanged', refreshOnLangChange);
@@ -422,11 +446,13 @@
 
         async function loadPublications() {
             try {
-                const res = await fetch(`${API_BASE_URL}/publications`, {
+                const res = await apiRequest(`${API_BASE_URL}/publications`, {
                     headers: getAuthHeaders(),
                     cache: 'no-store',
-                    signal: AbortSignal.timeout(4000)
+                    signal: AbortSignal.timeout(4000),
+                    publicFallback: true
                 });
+
                 const json = await res.json().catch(() => null);
                 const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
                 if (res.ok && list.length > 0) {
@@ -448,9 +474,12 @@
 
         async function syncMySubscriptionsFallback() {
             const me = getCurrentUser();
-            if (!me) return;
+            const token = window.AuthSession?.getToken
+                ? window.AuthSession.getToken()
+                : (localStorage.getItem('auth_token') || localStorage.getItem('token') || '');
+            if (!me || !token) return;
             try {
-                const res = await fetch(`${API_BASE_URL}/subscriptions/me`, {
+                const res = await apiRequest(`${API_BASE_URL}/subscriptions/me`, {
                     headers: getAuthHeaders(),
                     cache: 'no-store',
                     signal: AbortSignal.timeout(3000)
@@ -584,7 +613,7 @@
                 const target = publications.find(p => String(p.id) === key);
 
                 try {
-                    const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/subscribe`, {
+                    const res = await apiRequest(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/subscribe`, {
                         method: currentlySub ? 'DELETE' : 'POST',
                         headers: getAuthHeaders(),
                         body: currentlySub ? undefined : JSON.stringify({ user_id: me?.id }),
@@ -684,7 +713,7 @@
                 const url = editId
                     ? `${API_BASE_URL}/publications/${encodeURIComponent(editId)}`
                     : `${API_BASE_URL}/publications`;
-                const res = await fetch(url, {
+                const res = await apiRequest(url, {
                     method: editId ? 'PUT' : 'POST',
                     headers: getAuthHeaders(),
                     body: JSON.stringify(payload),
@@ -718,7 +747,7 @@
         async function deletePublication(id) {
             if (!confirm('Bạn có chắc muốn xóa kênh này?')) return;
             try {
-                const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(id)}`, {
+                const res = await apiRequest(`${API_BASE_URL}/publications/${encodeURIComponent(id)}`, {
                     method: 'DELETE',
                     headers: getAuthHeaders(),
                     signal: AbortSignal.timeout(4000)
@@ -750,10 +779,11 @@
             bodyEl.innerHTML = `<div class="py-8 text-center text-gray-400">Đang tải bài viết của kênh...</div>`;
 
             try {
-                const res = await fetch(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/posts`, {
+                const res = await apiRequest(`${API_BASE_URL}/publications/${encodeURIComponent(pubId)}/posts`, {
                     headers: getAuthHeaders(),
                     cache: 'no-store',
-                    signal: AbortSignal.timeout(4000)
+                    signal: AbortSignal.timeout(4000),
+                    publicFallback: true
                 });
                 const json = await res.json().catch(() => null);
                 if (!res.ok || !json?.data) throw new Error('Failed to load publication');

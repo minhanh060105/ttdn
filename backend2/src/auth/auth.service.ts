@@ -5,14 +5,21 @@ import {
   UnauthorizedException,
   ForbiddenException,
 } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { User } from '../entities/user.entity';
 import { Role } from '../entities/role.entity';
+import { RefreshToken } from '../entities/refresh-token.entity';
 import { MailService } from './mail.service';
-import { getJwtSecret, signJwt } from './jwt-auth.guard';
+import {
+  type AuthUserPayload,
+  getJwtSecret,
+  JWT_ISSUER,
+  JWT_AUDIENCE,
+} from './jwt-auth.guard';
 
 interface RegisterPayload {
   email: string;
@@ -43,32 +50,43 @@ interface PendingRegistrationMemory {
 @Injectable()
 export class AuthService {
   private readonly pendingStore = new Map<string, PendingRegistrationMemory>();
+
   private readonly OTP_TTL_MS = 10 * 60 * 1000;
   private readonly MAX_OTP_ATTEMPTS = 5;
-  private readonly JWT_TTL_SEC = 60 * 60 * 24 * 7;
+  private readonly ACCESS_TTL_SEC = 60 * 15;
+  private readonly REFRESH_TTL_SEC = 60 * 60 * 24 * 7;
 
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     @InjectRepository(Role)
     private readonly roleRepo: Repository<Role>,
+    @InjectRepository(RefreshToken)
+    private readonly refreshRepo: Repository<RefreshToken>,
     private readonly mailService: MailService,
+    private readonly jwtService: JwtService,
   ) {}
 
   private generateOtp(): string {
     return String(crypto.randomInt(100000, 1000000));
   }
 
-  private hashOtp(otp: string): string {
-    return crypto.createHash('sha256').update(otp).digest('hex');
+  private hashHex(val: string): string {
+    return crypto.createHash('sha256').update(val).digest('hex');
+  }
+
+  private timingSafeHexEqual(aHex: string, bHex: string): boolean {
+    if (!aHex || !bHex || aHex.length !== bHex.length) return false;
+    const aBuf = Buffer.from(aHex, 'hex');
+    const bBuf = Buffer.from(bHex, 'hex');
+    if (aBuf.length !== bBuf.length || aBuf.length === 0) return false;
+    return crypto.timingSafeEqual(aBuf, bBuf);
   }
 
   private cleanupExpiredPending() {
     const now = Date.now();
     for (const [key, item] of this.pendingStore.entries()) {
-      if (now > item.expires_at) {
-        this.pendingStore.delete(key);
-      }
+      if (now > item.expires_at) this.pendingStore.delete(key);
     }
   }
 
@@ -172,30 +190,171 @@ export class AuthService {
     };
   }
 
+  private async issueTokenPair(user: User, roleName: string) {
+    const secret = getJwtSecret();
+    const userId = Number(user.id);
+    const accessJti = crypto.randomUUID();
+    const refreshJti = crypto.randomUUID();
+
+    const token = this.jwtService.sign(
+      {
+        sub: userId,
+        role: roleName,
+        handle: user.handle,
+        email: user.email,
+        jti: accessJti,
+        typ: 'access',
+      },
+      {
+        secret,
+        expiresIn: this.ACCESS_TTL_SEC,
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+    );
+
+    const refreshToken = this.jwtService.sign(
+      {
+        sub: userId,
+        role: roleName,
+        jti: refreshJti,
+        typ: 'refresh',
+      },
+      {
+        secret,
+        expiresIn: this.REFRESH_TTL_SEC,
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+    );
+
+    const entity = this.refreshRepo.create({
+      jti: refreshJti,
+      user_id: String(userId),
+      token_hash: this.hashHex(refreshToken),
+      expires_at: new Date(Date.now() + this.REFRESH_TTL_SEC * 1000),
+      revoked_at: null,
+    });
+    await this.refreshRepo.save(entity);
+
+    return { token, refreshToken, expiresIn: this.ACCESS_TTL_SEC };
+  }
+
   private async buildAuthResponse(
     user: User,
     message: string,
     extra: Record<string, any> = {},
   ) {
     const roleName = await this.resolveRoleName(user);
-    const token = signJwt(
-      {
-        sub: Number(user.id),
-        role: roleName,
-        handle: user.handle,
-        email: user.email,
-      },
-      getJwtSecret(),
-      this.JWT_TTL_SEC,
-    );
+    const pair = await this.issueTokenPair(user, roleName);
 
     return {
       success: true,
       ...extra,
       message,
-      token,
+      token: pair.token,
+      refreshToken: pair.refreshToken,
+      expires_in: pair.expiresIn,
       user: this.formatUser(user, roleName),
     };
+  }
+
+  private verifyRefreshPayload(raw: string): AuthUserPayload | null {
+    try {
+      const payload = this.jwtService.verify<AuthUserPayload>(raw, {
+        secret: getJwtSecret(),
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
+      if (!payload?.jti || payload?.typ !== 'refresh') return null;
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+
+  async getCurrentUserProfile(userId: number) {
+    const user = await this.userRepo.findOne({
+      where: { id: String(userId) } as any,
+    });
+    if (!user) throw new UnauthorizedException('Tài khoản không tồn tại.');
+    if (user.banned_at) {
+      throw new ForbiddenException(
+        user.ban_reason
+          ? `Tài khoản đã bị khóa: ${user.ban_reason}`
+          : 'Tài khoản đã bị khóa.',
+      );
+    }
+    const roleName = await this.resolveRoleName(user);
+    return this.formatUser(user, roleName);
+  }
+
+  async refreshSession(refreshTokenRaw?: string) {
+    const raw = String(refreshTokenRaw || '').trim();
+    if (!raw) {
+      throw new UnauthorizedException('Thiếu refresh token.');
+    }
+
+    const payload = this.verifyRefreshPayload(raw);
+    if (!payload?.jti) {
+      throw new UnauthorizedException('Refresh token không hợp lệ.');
+    }
+
+    const record = await this.refreshRepo.findOne({
+      where: { jti: payload.jti },
+    });
+
+    if (!record) {
+      throw new UnauthorizedException('Refresh token không tồn tại.');
+    }
+
+    const now = new Date();
+    if (record.revoked_at !== null) {
+      // Phát hiện tái sử dụng token đã thu hồi -> thu hồi toàn bộ phiên của user
+      await this.refreshRepo.update(
+        { user_id: record.user_id, revoked_at: IsNull() },
+        { revoked_at: now },
+      );
+      throw new UnauthorizedException(
+        'Refresh token đã bị thu hồi. Vui lòng đăng nhập lại.',
+      );
+    }
+
+    if (record.expires_at.getTime() <= now.getTime()) {
+      await this.refreshRepo.update({ id: record.id }, { revoked_at: now });
+      throw new UnauthorizedException('Refresh token đã hết hạn.');
+    }
+
+    if (!this.timingSafeHexEqual(record.token_hash, this.hashHex(raw))) {
+      await this.refreshRepo.update(
+        { user_id: record.user_id, revoked_at: IsNull() },
+        { revoked_at: now },
+      );
+      throw new UnauthorizedException('Refresh token không khớp.');
+    }
+
+    await this.refreshRepo.update({ id: record.id }, { revoked_at: now });
+
+    const user = await this.userRepo.findOne({
+      where: { id: String(payload.sub) } as any,
+    });
+    if (!user || user.banned_at) {
+      throw new UnauthorizedException('Tài khoản không khả dụng.');
+    }
+
+    return this.buildAuthResponse(user, 'Làm mới phiên thành công.');
+  }
+
+  async revokeRefreshToken(refreshTokenRaw?: string) {
+    const raw = String(refreshTokenRaw || '').trim();
+    if (!raw) return;
+    const payload = this.verifyRefreshPayload(raw);
+    if (!payload?.jti) return;
+
+    await this.refreshRepo.update(
+      { jti: payload.jti, revoked_at: IsNull() },
+      { revoked_at: new Date() },
+    );
   }
 
   async register(dto: RegisterPayload) {
@@ -228,7 +387,7 @@ export class AuthService {
     const handle = dto.handle
       ? await this.generateUniqueHandle(dto.handle, email)
       : null;
-    const password_hash = await bcrypt.hash(password, 10);
+    const password_hash = await bcrypt.hash(password, 12);
     const otp = this.generateOtp();
 
     this.pendingStore.set(email, {
@@ -236,7 +395,7 @@ export class AuthService {
       handle,
       password_hash,
       preferred_language: dto.preferred_language || 'vi',
-      otp_hash: this.hashOtp(otp),
+      otp_hash: this.hashHex(otp),
       expires_at: Date.now() + this.OTP_TTL_MS,
       attempts: 0,
     });
@@ -250,7 +409,7 @@ export class AuthService {
       otp_sent: mailResult.sent,
       message: mailResult.sent
         ? 'Mã OTP đã được gửi tới email. Vui lòng xác thực để kích hoạt tài khoản.'
-        : 'Đã tạo yêu cầu đăng ký tạm. Chưa gửi được SMTP (xem mã OTP trong console backend).',
+        : 'Đã tạo yêu cầu đăng ký tạm. Chưa gửi được SMTP.',
     };
   }
 
@@ -270,6 +429,9 @@ export class AuthService {
       .getOne();
 
     if (existingUser) {
+      if (existingUser.banned_at) {
+        throw new ForbiddenException('Tài khoản này đã bị khóa.');
+      }
       return this.buildAuthResponse(
         existingUser,
         'Tài khoản đã được xác thực.',
@@ -296,7 +458,7 @@ export class AuthService {
       );
     }
 
-    if (this.hashOtp(otp) !== pending.otp_hash) {
+    if (!this.timingSafeHexEqual(pending.otp_hash, this.hashHex(otp))) {
       pending.attempts += 1;
       throw new BadRequestException('Mã OTP không chính xác.');
     }
@@ -346,7 +508,7 @@ export class AuthService {
     }
 
     const otp = this.generateOtp();
-    pending.otp_hash = this.hashOtp(otp);
+    pending.otp_hash = this.hashHex(otp);
     pending.expires_at = Date.now() + this.OTP_TTL_MS;
     pending.attempts = 0;
 
@@ -357,7 +519,7 @@ export class AuthService {
       otp_sent: mailResult.sent,
       message: mailResult.sent
         ? 'Mã xác nhận mới đã được gửi vào email của bạn!'
-        : 'Đã tạo mã OTP mới (chưa gửi được SMTP — xem trong console backend).',
+        : 'Đã tạo mã OTP mới (chưa gửi được SMTP).',
     };
   }
 
@@ -377,6 +539,10 @@ export class AuthService {
       throw new BadRequestException(
         'Tài khoản chưa được xác thực OTP nên chưa tồn tại.',
       );
+    }
+
+    if (user.banned_at) {
+      throw new ForbiddenException('Tài khoản này đã bị khóa.');
     }
 
     if (dto.handle !== undefined && dto.handle.trim() !== '') {

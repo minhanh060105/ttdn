@@ -16,14 +16,18 @@ export class NotificationsService {
   private parseUserId(raw?: string | number | null): number | null {
     if (raw == null || raw === '') return null;
     const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : null;
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
   }
 
   private async safeQuery(sql: string, params: any[]): Promise<Array<any>> {
     try {
       const rows = await this.dataSource.query(sql, params);
       return Array.isArray(rows) ? rows : [];
-    } catch (_) {
+    } catch (err: any) {
+      console.error('[NotificationsService SQL error]', err?.message || err, {
+        params,
+        sql,
+      });
       return [];
     }
   }
@@ -33,15 +37,18 @@ export class NotificationsService {
     return { success: true, persisted: false };
   }
 
-  async markAllRead(userIdRaw?: string) {
+  async markAllRead(userIdRaw?: string | number | null) {
     const userId = this.parseUserId(userIdRaw);
     if (!userId) return { success: false, unread_count: 0 };
     return { success: true, unread_count: 0 };
   }
 
-  async getNotifications(userIdRaw?: string) {
+  async getNotifications(userIdRaw?: string | number | null) {
     const userId = this.parseUserId(userIdRaw);
-    if (!userId) return { success: true, unread_count: 0, data: [] };
+    if (!userId) {
+      console.warn('[NotificationsService] Invalid/missing userId:', userIdRaw);
+      return { success: true, unread_count: 0, data: [] };
+    }
 
     const items: Array<{
       id: string;
@@ -58,8 +65,8 @@ export class NotificationsService {
     const follows = await this.safeQuery(
       `SELECT f.follower_id, f.created_at, u.display_name, u.handle, u.avatar_url
        FROM follows f
-       INNER JOIN users u ON u.id = f.follower_id
-       WHERE f.following_id = ?
+       INNER JOIN users u ON CAST(u.id AS UNSIGNED) = CAST(f.follower_id AS UNSIGNED)
+       WHERE CAST(f.following_id AS UNSIGNED) = ?
        ORDER BY f.created_at DESC
        LIMIT 15`,
       [userId],
@@ -82,9 +89,11 @@ export class NotificationsService {
       `SELECT r.id, r.user_id, r.type AS reaction_type, r.target_id, r.created_at,
               u.display_name, u.handle, u.avatar_url, p.title, p.slug
        FROM reactions r
-       INNER JOIN posts p ON p.id = r.target_id AND r.target_type = 'post'
-       INNER JOIN users u ON u.id = r.user_id
-       WHERE p.author_id = ? AND r.user_id <> ?
+       INNER JOIN posts p ON CAST(p.id AS UNSIGNED) = CAST(r.target_id AS UNSIGNED)
+         AND LOWER(r.target_type) = 'post'
+       INNER JOIN users u ON CAST(u.id AS UNSIGNED) = CAST(r.user_id AS UNSIGNED)
+       WHERE CAST(p.author_id AS UNSIGNED) = ?
+         AND CAST(r.user_id AS UNSIGNED) <> ?
        ORDER BY r.created_at DESC
        LIMIT 15`,
       [userId, userId],
@@ -113,9 +122,12 @@ export class NotificationsService {
       `SELECT c.id, c.user_id, c.post_id, c.created_at,
               u.display_name, u.handle, u.avatar_url, p.title, p.slug
        FROM comments c
-       INNER JOIN posts p ON p.id = c.post_id
-       INNER JOIN users u ON u.id = c.user_id
-       WHERE p.author_id = ? AND c.user_id <> ?
+       INNER JOIN posts p ON CAST(p.id AS UNSIGNED) = CAST(c.post_id AS UNSIGNED)
+       INNER JOIN users u ON CAST(u.id AS UNSIGNED) = CAST(c.user_id AS UNSIGNED)
+       WHERE CAST(p.author_id AS UNSIGNED) = ?
+         AND CAST(c.user_id AS UNSIGNED) <> ?
+         AND COALESCE(c.is_deleted, 0) = 0
+         AND c.deleted_at IS NULL
        ORDER BY c.created_at DESC
        LIMIT 15`,
       [userId, userId],
@@ -140,9 +152,9 @@ export class NotificationsService {
               u.display_name, u.handle, u.avatar_url,
               p.slug AS post_slug, p.title AS post_title
        FROM reports r
-       LEFT JOIN users u ON u.id = r.handled_by
-       LEFT JOIN posts p ON p.id = r.target_id AND r.target_type = 'post'
-       WHERE r.reporter_id = ? AND r.status <> 'pending'
+       LEFT JOIN users u ON CAST(u.id AS UNSIGNED) = CAST(r.handled_by AS UNSIGNED)
+       LEFT JOIN posts p ON CAST(p.id AS UNSIGNED) = CAST(r.target_id AS UNSIGNED) AND r.target_type = 'post'
+       WHERE CAST(r.reporter_id AS UNSIGNED) = ? AND r.status <> 'pending'
        ORDER BY COALESCE(r.handled_at, r.created_at) DESC, r.id DESC
        LIMIT 15`,
       [userId],
@@ -175,9 +187,9 @@ export class NotificationsService {
               p.slug AS post_slug, p.title AS post_title,
               u.display_name, u.handle, u.avatar_url
        FROM reports r
-       INNER JOIN posts p ON p.id = r.target_id AND r.target_type = 'post'
-       LEFT JOIN users u ON u.id = r.handled_by
-       WHERE p.author_id = ?
+       INNER JOIN posts p ON CAST(p.id AS UNSIGNED) = CAST(r.target_id AS UNSIGNED) AND r.target_type = 'post'
+       LEFT JOIN users u ON CAST(u.id AS UNSIGNED) = CAST(r.handled_by AS UNSIGNED)
+       WHERE CAST(p.author_id AS UNSIGNED) = ?
          AND r.status = 'resolved'
          AND r.action IN ('delete_target', 'warn', 'ban_user')
        ORDER BY COALESCE(r.handled_at, r.created_at) DESC, r.id DESC
@@ -211,6 +223,7 @@ export class NotificationsService {
     );
 
     const sliced = items.slice(0, 20);
+
     return {
       success: true,
       unread_count: sliced.length,
@@ -218,3 +231,4 @@ export class NotificationsService {
     };
   }
 }
+

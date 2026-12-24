@@ -453,6 +453,63 @@ export class PostsService {
     };
   }
 
+  async getTrendingPosts(options: {
+    lang?: string;
+    strictLang?: boolean;
+    categoryIds?: number[];
+    limit?: number;
+    actorUserId?: number | null;
+  }) {
+    const strictLang = options.strictLang !== false;
+    const langCode = strictLang ? this.normalizeLang(options.lang) : null;
+    const langId = langCode ? await this.resolveLanguageIdByCode(langCode) : null;
+    const limit = Math.min(Math.max(Number(options.limit) || 50, 1), 100);
+    const cleanCatIds = Array.from(
+      new Set(
+        (options.categoryIds || [])
+          .map((n) => Number(n))
+          .filter((n) => Number.isFinite(n) && n > 0),
+      ),
+    );
+
+    const qb = this.postRepo
+      .createQueryBuilder('p')
+      .where('p.status = :status', { status: 'published' })
+      .orderBy('p.views_count', 'DESC')
+      .addOrderBy('p.published_at', 'DESC')
+      .addOrderBy('p.id', 'DESC')
+      .limit(limit);
+
+    if (langCode) {
+      if (langId != null) {
+        qb.andWhere(
+          "(LOWER(COALESCE(p.original_language, '')) = :langCode OR p.language_id = :langId)",
+          { langCode, langId },
+        );
+      } else {
+        qb.andWhere("LOWER(COALESCE(p.original_language, '')) = :langCode", {
+          langCode,
+        });
+      }
+    }
+
+    if (cleanCatIds.length > 0) {
+      qb.andWhere('p.category_id IN (:...catIds)', { catIds: cleanCatIds });
+    }
+
+    const items = await qb.getMany();
+    const withAuthors = await this.attachAuthors(items);
+    const withTags = await this.attachTags(withAuthors);
+    const enriched = await this.attachStats(withTags, options.actorUserId ?? null);
+
+    return {
+      success: true,
+      lang: langCode,
+      strict_lang: Boolean(langCode),
+      data: enriched,
+    };
+  }
+
   async findFeed(
     actorUserId: number | null,
     mode: 'for_you' | 'following' | 'latest' = 'for_you',

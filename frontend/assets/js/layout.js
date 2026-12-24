@@ -56,7 +56,7 @@ window.Layout = (function () {
             return window.AuthSession.getUser();
         }
         try {
-            return JSON.parse(localStorage.getItem('auth_user') || 'null');
+            return JSON.parse(localStorage.getItem('auth_user') || localStorage.getItem('current_user') || 'null');
         } catch (e) {
             return null;
         }
@@ -119,7 +119,7 @@ window.Layout = (function () {
     }
 
     window.NotificationsUI = (() => {
-        const BASE = `${API_ORIGIN}/notifications`;
+        const BASE = `${API_BASE_URL}/notifications`;
 
         const SEEN_KEY = 'seen_notification_ids';
         const DEDUPE_TTL_MS = 800;
@@ -230,8 +230,13 @@ window.Layout = (function () {
                     const currentPop = document.getElementById('notifDropdownPopover');
                     const bellBtn = document.getElementById('notifBellBtn');
                     if (currentPop && !currentPop.classList.contains('hidden')) {
-                        if (!currentPop.contains(e.target) && !bellBtn?.contains(e.target)) {
+                        const clickedInside =
+                            currentPop.contains(e.target) ||
+                            Boolean(bellBtn?.contains(e.target)) ||
+                            Boolean(e.target?.closest?.('#notifDropdownPopover, #notifBellBtn'));
+                        if (!clickedInside) {
                             currentPop.classList.add('hidden');
+                            document.getElementById('notifOptionsMenu')?.classList.add('hidden');
                             isOpen = false;
                         }
                     }
@@ -323,7 +328,7 @@ window.Layout = (function () {
                             <div class="pt-2">
                                 <div class="flex items-center justify-between px-2.5 pb-1">
                                     <span class="text-[13px] font-bold text-white">${Layout.escapeHtml(title)}</span>
-                                    ${showReadAll ? `<button type="button" onclick="NotificationsUI.markAllRead()" class="text-xs text-sky-400 hover:underline">${Layout.escapeHtml(readAllLabel)}</button>` : ''}
+                                    ${showReadAll ? `<button type="button" onmousedown="event.stopPropagation()" onclick="NotificationsUI.markAllRead(event)" class="text-xs text-sky-400 hover:underline">${Layout.escapeHtml(readAllLabel)}</button>` : ''}
                                 </div>
                                 <div class="space-y-0.5">${rows.map(buildRowHtml).join('')}</div>
                             </div>
@@ -342,14 +347,14 @@ window.Layout = (function () {
                     <div class="flex items-center justify-between">
                         <h3 class="text-lg font-bold text-white">${Layout.escapeHtml(tNotif('notif.title', {}, 'Thông báo'))}</h3>
                         <div class="relative">
-                            <button type="button" onclick="NotificationsUI.toggleOptions(event)"
+                            <button type="button" onmousedown="event.stopPropagation()" onclick="NotificationsUI.toggleOptions(event)"
                                 class="w-8 h-8 rounded-full hover:bg-[#3a3b3c] text-gray-300 flex items-center justify-center transition"
                                 title="${Layout.escapeHtml(tNotif('common.options', {}, 'Tùy chọn'))}">
                                 <i class="fa-solid fa-ellipsis"></i>
                             </button>
                             <div id="notifOptionsMenu"
                                 class="hidden absolute right-0 mt-1 w-56 bg-[#242526] border border-[#3a3b3c] rounded-xl shadow-xl py-1.5 z-50 text-xs">
-                                <button type="button" onclick="NotificationsUI.markAllRead()"
+                                <button type="button" onmousedown="event.stopPropagation()" onclick="NotificationsUI.markAllRead(event)"
                                     class="w-full px-3.5 py-2 text-left text-gray-200 hover:bg-[#3a3b3c] flex items-center gap-2.5">
                                     <i class="fa-solid fa-check-double text-sky-400"></i>
                                     <span>${Layout.escapeHtml(tNotif('notif.mark_all_read', {}, 'Đánh dấu tất cả là đã đọc'))}</span>
@@ -358,8 +363,8 @@ window.Layout = (function () {
                         </div>
                     </div>
                     <div class="flex items-center gap-2 mt-2.5">
-                        <button type="button" onclick="NotificationsUI.setTab('all')" class="${tabAllCls}">${Layout.escapeHtml(tNotif('notif.tab_all', {}, 'Tất cả'))}</button>
-                        <button type="button" onclick="NotificationsUI.setTab('unread')" class="${tabUnreadCls}">${Layout.escapeHtml(tNotif('notif.tab_unread', {}, 'Chưa đọc'))}</button>
+                        <button type="button" onmousedown="event.stopPropagation()" onclick="NotificationsUI.setTab('all', event)" class="${tabAllCls}">${Layout.escapeHtml(tNotif('notif.tab_all', {}, 'Tất cả'))}</button>
+                        <button type="button" onmousedown="event.stopPropagation()" onclick="NotificationsUI.setTab('unread', event)" class="${tabUnreadCls}">${Layout.escapeHtml(tNotif('notif.tab_unread', {}, 'Chưa đọc'))}</button>
                     </div>
                 </div>
                 <div class="flex-1 overflow-y-auto px-2 pb-3 space-y-1">${bodyHtml}</div>
@@ -396,9 +401,13 @@ window.Layout = (function () {
             inFlightKey = key;
             inFlightFetch = (async () => {
                 try {
-                    const res = await fetch(url, { cache: 'no-store', headers: getHeaders() });
+                    const fetcher = (window.AuthSession && typeof window.AuthSession.authFetch === 'function')
+                        ? window.AuthSession.authFetch
+                        : fetch;
+                    const res = await fetcher(url, { cache: 'no-store', headers: getHeaders() });
                     if (res.status === 401) {
-                        clearSession();
+                        cachedItems = [];
+                        updateBadge(0);
                         return [];
                     }
                     const json = await res.json().catch(() => ({}));
@@ -450,10 +459,15 @@ window.Layout = (function () {
             document.getElementById('notifOptionsMenu')?.classList.toggle('hidden');
         }
 
-        function setTab(tab) {
+        function setTab(tab, event) {
+            if (event) event.stopPropagation();
             currentTab = tab === 'unread' ? 'unread' : 'all';
             const pop = document.getElementById('notifDropdownPopover');
-            if (pop) renderPopover(pop, false);
+            if (pop) {
+                pop.classList.remove('hidden');
+                isOpen = true;
+                renderPopover(pop, false);
+            }
         }
 
         function markOneRead(id) {
@@ -466,7 +480,8 @@ window.Layout = (function () {
             updateBadge(cachedItems.filter(isItemUnread).length);
         }
 
-        async function markAllRead() {
+        async function markAllRead(event) {
+            if (event) event.stopPropagation();
             const seen = getSeenSet();
             cachedItems.forEach((it) => seen.add(String(it.id)));
             saveSeenSet(seen);
@@ -475,10 +490,17 @@ window.Layout = (function () {
             updateBadge(0);
 
             const pop = document.getElementById('notifDropdownPopover');
-            if (pop) renderPopover(pop, false);
+            if (pop) {
+                pop.classList.remove('hidden');
+                isOpen = true;
+                renderPopover(pop, false);
+            }
 
             try {
-                await fetch(`${BASE}/read-all`, { method: 'PATCH', headers: getHeaders() });
+                const fetcher = (window.AuthSession && typeof window.AuthSession.authFetch === 'function')
+                    ? window.AuthSession.authFetch
+                    : fetch;
+                await fetcher(`${BASE}/read-all`, { method: 'PATCH', headers: getHeaders() });
             } catch (_) {}
         }
 
@@ -518,9 +540,13 @@ window.Layout = (function () {
         return String(savedUser.role || 'user').toLowerCase();
     }
 
-    function setDemoRole(newRole, autoReload = true) {
+    async function setDemoRole(newRole, autoReload = true) {
         if (newRole === 'guest') {
-            clearSession();
+            if (window.AuthSession && typeof window.AuthSession.logout === 'function') {
+                await window.AuthSession.logout();
+            } else {
+                clearSession();
+            }
         }
         if (autoReload) {
             window.location.reload();
@@ -537,18 +563,26 @@ window.Layout = (function () {
         }
         cleanupLegacyKeys();
         localStorage.removeItem('auth_token');
+        localStorage.removeItem('refresh_token');
         localStorage.removeItem('auth_user');
+        localStorage.removeItem('current_user');
+        window.NotificationsUI?.invalidateCache?.();
     }
 
-    function saveSession(user, token) {
+    function saveSession(user, token, refreshToken) {
         const validToken = token || getAuthToken();
         if (!validToken || !user) return 'guest';
 
         if (window.AuthSession && typeof window.AuthSession.setSession === 'function') {
-            window.AuthSession.setSession(validToken, user);
+            window.AuthSession.setSession({
+                token: validToken,
+                refreshToken: refreshToken || window.AuthSession.getRefreshToken?.() || '',
+                user,
+            });
         } else {
             cleanupLegacyKeys();
             localStorage.setItem('auth_token', validToken);
+            if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
             const roleId = Number(user.role_id ?? 3);
             const roleName = roleNameFromId(roleId);
             localStorage.setItem('auth_user', JSON.stringify({
@@ -563,6 +597,7 @@ window.Layout = (function () {
                 role: roleName,
             }));
         }
+        window.NotificationsUI?.invalidateCache?.();
         return roleNameFromId(user.role_id ?? 3);
     }
 
@@ -579,13 +614,15 @@ window.Layout = (function () {
         if (!identifier) return savedUser;
 
         try {
-            const res = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(String(identifier))}`, {
+            const fetcher = (window.AuthSession && typeof window.AuthSession.authFetch === 'function')
+                ? window.AuthSession.authFetch
+                : fetch;
+            const res = await fetcher(`${API_BASE_URL}/users/${encodeURIComponent(String(identifier))}`, {
                 headers: { Authorization: `Bearer ${token}` },
                 signal: AbortSignal.timeout(3500),
             });
             if (res.status === 401) {
-                clearSession();
-                return null;
+                return savedUser;
             }
             if (!res.ok) return savedUser;
 
@@ -594,7 +631,7 @@ window.Layout = (function () {
             if (!freshUser || (!freshUser.id && !freshUser.handle)) return savedUser;
 
             const prevRole = getDemoRole();
-            const nextRole = saveSession(freshUser, token);
+            const nextRole = saveSession(freshUser, getAuthToken() || token);
 
             if (rerender) {
                 if (document.getElementById('appHeader')) renderHeader('appHeader');
@@ -890,6 +927,7 @@ window.Layout = (function () {
             const res = await fetch(`${API_BASE_URL}/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
                 body: JSON.stringify({ email, password }),
                 signal: AbortSignal.timeout(4000)
             });
@@ -906,7 +944,7 @@ window.Layout = (function () {
                 return;
             }
 
-            saveSession(data.user, data.token);
+            saveSession(data.user, data.token, data.refreshToken);
             closeAuthModal();
             showToast(window.I18n ? I18n.t('layout.quick_login_success') : 'Đăng nhập thành công!', 'success');
 
@@ -1156,7 +1194,10 @@ window.Layout = (function () {
         const user = getCurrentUser();
         if (!user?.id || !token) return;
         try {
-            await fetch(`${API_BASE_URL}/users/${encodeURIComponent(String(user.id))}/language`, {
+            const fetcher = (window.AuthSession && typeof window.AuthSession.authFetch === 'function')
+                ? window.AuthSession.authFetch
+                : fetch;
+            await fetcher(`${API_BASE_URL}/users/${encodeURIComponent(String(user.id))}/language`, {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1442,6 +1483,7 @@ window.Layout = (function () {
                 document.getElementById('notifDropdownPopover')?.classList.add('hidden');
                 document.getElementById('notifOptionsMenu')?.classList.add('hidden');
                 document.getElementById('headerUserDropdown')?.classList.add('hidden');
+                document.body.classList.remove('overflow-hidden');
                 closeLangDropdown(true);
             }
 
@@ -1503,3 +1545,4 @@ window.Layout = (function () {
         basePath
     };
 })();
+

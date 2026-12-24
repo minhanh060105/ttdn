@@ -3,25 +3,31 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
   Param,
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { PostsService } from './posts.service';
+import {
+  CurrentUser,
+  JwtAuthGuard,
+  OptionalJwtAuthGuard,
+  Roles,
+  RolesGuard,
+  type AuthenticatedActor,
+} from '../auth/jwt-auth.guard';
 
 @Controller('posts')
 export class PostsController {
   constructor(private readonly postsService: PostsService) {}
 
-  private parseActor(userIdHeader?: string, roleHeader?: string) {
-    const userId =
-      userIdHeader && Number.isFinite(Number(userIdHeader))
-        ? Number(userIdHeader)
-        : null;
-    const role = (roleHeader || 'user').toLowerCase();
-    return { userId, role };
+  private toServiceActor(actor?: AuthenticatedActor | null) {
+    return {
+      userId: actor?.id ?? null,
+      role: (actor?.role || 'user').toLowerCase(),
+    };
   }
 
   private parseCategoryIds(raw?: string): number[] {
@@ -32,18 +38,15 @@ export class PostsController {
   }
 
   @Get('recommended')
+  @UseGuards(OptionalJwtAuthGuard)
   getRecommended(
     @Query('categoryIds') categoryIdsRaw?: string,
     @Query('limit') limitRaw?: string,
     @Query('q') q?: string,
     @Query('lang') lang?: string,
     @Query('strict_lang') strictLang?: string,
-    @Headers('x-user-id') userIdHeader?: string,
+    @CurrentUser() actor?: AuthenticatedActor | null,
   ) {
-    const userId =
-      userIdHeader && Number.isFinite(Number(userIdHeader))
-        ? Number(userIdHeader)
-        : null;
     const categoryIds = this.parseCategoryIds(categoryIdsRaw);
     const limit = Math.min(Math.max(Number(limitRaw) || 12, 1), 30);
     const isStrictLang =
@@ -55,11 +58,32 @@ export class PostsController {
       q,
       lang,
       strictLang: isStrictLang,
-      actorUserId: userId,
+      actorUserId: actor?.id ?? null,
+    });
+  }
+
+  @Get('trending')
+  @UseGuards(OptionalJwtAuthGuard)
+  getTrending(
+    @Query('lang') lang?: string,
+    @Query('categoryIds') categoryIdsRaw?: string,
+    @Query('limit') limitRaw?: string,
+    @CurrentUser() actor?: AuthenticatedActor | null,
+  ) {
+    const categoryIds = this.parseCategoryIds(categoryIdsRaw);
+    const limit = Math.min(Math.max(Number(limitRaw) || 50, 1), 100);
+
+    return this.postsService.getTrendingPosts({
+      lang,
+      strictLang: true,
+      categoryIds,
+      limit,
+      actorUserId: actor?.id ?? null,
     });
   }
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   findPublished(
     @Query('q') q?: string,
     @Query('feed') feed?: 'for_you' | 'following' | 'latest',
@@ -67,12 +91,9 @@ export class PostsController {
     @Query('lang') lang?: string,
     @Query('strict_lang') strictLang?: string,
     @Query('categoryIds') categoryIdsRaw?: string,
-    @Headers('x-user-id') userIdHeader?: string,
+    @CurrentUser() actor?: AuthenticatedActor | null,
   ) {
-    const userId =
-      userIdHeader && Number.isFinite(Number(userIdHeader))
-        ? Number(userIdHeader)
-        : null;
+    const userId = actor?.id ?? null;
     const seenIds = (seen || '')
       .split(',')
       .map((s) => s.trim())
@@ -96,22 +117,25 @@ export class PostsController {
   }
 
   @Get('mine')
+  @UseGuards(JwtAuthGuard)
   findMine(
-    @Headers('x-user-id') userIdHeader?: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Query('status') status?: string,
   ) {
-    const userId = userIdHeader ? Number(userIdHeader) : NaN;
-    return this.postsService.findMine(userId, status);
+    return this.postsService.findMine(actor.id, status);
   }
 
   @Get('admin/review')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   findForAdmin(@Query('status') status?: string) {
     return this.postsService.findForAdmin(status);
   }
 
   @Post('reports')
+  @UseGuards(JwtAuthGuard)
   createReport(
-    @Headers('x-user-id') userIdHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body()
     body: {
       target_type: 'post' | 'comment' | 'note';
@@ -121,8 +145,7 @@ export class PostsController {
       reason: string;
     },
   ) {
-    const userId = userIdHeader ? Number(userIdHeader) : null;
-    return this.postsService.createReport(userId, body);
+    return this.postsService.createReport(actor.id, body);
   }
 
   @Post(':id/view')
@@ -131,9 +154,10 @@ export class PostsController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('blogger', 'admin')
   create(
-    @Headers('x-user-id') userIdHeader: string,
-    @Headers('x-user-role') roleHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body()
     body: {
       title: string;
@@ -148,17 +172,15 @@ export class PostsController {
       status?: 'draft' | 'pending';
     },
   ) {
-    return this.postsService.create(
-      this.parseActor(userIdHeader, roleHeader),
-      body,
-    );
+    return this.postsService.create(this.toServiceActor(actor), body);
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('blogger', 'admin')
   updateMine(
     @Param('id') id: string,
-    @Headers('x-user-id') userIdHeader: string,
-    @Headers('x-user-role') roleHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body()
     body: {
       title?: string;
@@ -175,81 +197,81 @@ export class PostsController {
   ) {
     return this.postsService.updateMine(
       Number(id),
-      this.parseActor(userIdHeader, roleHeader),
+      this.toServiceActor(actor),
       body,
     );
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('blogger', 'admin')
   deleteMine(
     @Param('id') id: string,
-    @Headers('x-user-id') userIdHeader: string,
-    @Headers('x-user-role') roleHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
   ) {
-    return this.postsService.deleteMine(
-      Number(id),
-      this.parseActor(userIdHeader, roleHeader),
-    );
+    return this.postsService.deleteMine(Number(id), this.toServiceActor(actor));
   }
 
   @Delete(':postId/comments/:commentId')
+  @UseGuards(JwtAuthGuard)
   deleteCommentOnMyPost(
     @Param('postId') postId: string,
     @Param('commentId') commentId: string,
-    @Headers('x-user-id') userIdHeader: string,
-    @Headers('x-user-role') roleHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
   ) {
     return this.postsService.deleteCommentOnMyPost(
       Number(postId),
       Number(commentId),
-      this.parseActor(userIdHeader, roleHeader),
+      this.toServiceActor(actor),
     );
   }
 
   @Patch(':id/approve')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   approvePost(
     @Param('id') id: string,
-    @Headers('x-user-id') reviewerHeader?: string,
+    @CurrentUser() actor: AuthenticatedActor,
   ) {
-    const reviewerId = reviewerHeader ? Number(reviewerHeader) : null;
-    return this.postsService.reviewPost(Number(id), 'published', reviewerId);
+    return this.postsService.reviewPost(Number(id), 'published', actor.id);
   }
 
   @Patch(':id/reject')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   rejectPost(
     @Param('id') id: string,
-    @Headers('x-user-id') reviewerHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body() body: { reject_reason?: string; rejection_reason?: string },
   ) {
-    const reviewerId = reviewerHeader ? Number(reviewerHeader) : null;
     const reason = body?.reject_reason ?? body?.rejection_reason;
     return this.postsService.reviewPost(
       Number(id),
       'rejected',
-      reviewerId,
+      actor.id,
       reason,
     );
   }
 
   @Get(':id/reactions')
+  @UseGuards(OptionalJwtAuthGuard)
   getReactions(
     @Param('id') id: string,
-    @Headers('x-user-id') userIdHeader?: string,
+    @CurrentUser() actor?: AuthenticatedActor | null,
   ) {
-    const userId = userIdHeader ? Number(userIdHeader) : null;
-    return this.postsService.getPostReactions(Number(id), userId);
+    return this.postsService.getPostReactions(Number(id), actor?.id ?? null);
   }
 
   @Post(':id/reactions')
+  @UseGuards(JwtAuthGuard)
   toggleReaction(
     @Param('id') id: string,
-    @Headers('x-user-id') userIdHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body() body: { type?: string },
   ) {
-    const userId = userIdHeader ? Number(userIdHeader) : null;
     return this.postsService.togglePostReaction(
       Number(id),
-      userId,
+      actor.id,
       body?.type || 'like',
     );
   }
@@ -260,15 +282,15 @@ export class PostsController {
   }
 
   @Post(':id/comments')
+  @UseGuards(JwtAuthGuard)
   createComment(
     @Param('id') id: string,
-    @Headers('x-user-id') userIdHeader: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body() body: { content: string; parent_id?: number | null },
   ) {
-    const userId = userIdHeader ? Number(userIdHeader) : null;
     return this.postsService.createComment(
       Number(id),
-      userId,
+      actor.id,
       body?.content,
       body?.parent_id,
     );

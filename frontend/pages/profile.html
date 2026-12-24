@@ -177,6 +177,7 @@
     <!-- Script & Mock Data -->
     <script src="../assets/js/mock-data.js"></script>
     <script src="../assets/js/i18n.js"></script>
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/follows-api.js"></script>
     <script src="../assets/js/interactions-api.js"></script>
@@ -190,6 +191,8 @@
                     : 'https://api.mikhangduong.id.vn'))
         ).replace(/\/+$/, '');
         const API_BASE_URL = `${API_ORIGIN}/api`;
+        const POSTS_API_BASE = `${API_ORIGIN}/posts`;
+
         let currentProfileUser = null;
         let currentFollowStats = { followers_count: 0, following_count: 0, is_following: false };
         let fetchedProfilePosts = null;
@@ -199,6 +202,17 @@
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
+        }
+
+        function buildAuthHeaders(includeJson = true) {
+            if (window.AuthSession && typeof window.AuthSession.buildHeaders === 'function') {
+                return window.AuthSession.buildHeaders(includeJson);
+            }
+            const headers = {};
+            if (includeJson) headers['Content-Type'] = 'application/json';
+            const token = (localStorage.getItem('auth_token') || '').trim();
+            if (token) headers.Authorization = `Bearer ${token}`;
+            return headers;
         }
 
         function extractUserPayload(result) {
@@ -228,9 +242,7 @@
                 currentProfileUser?.handle ||
                 'U';
 
-            if (fb) {
-                fb.textContent = Layout.getInitials(label);
-            }
+            if (fb) fb.textContent = Layout.getInitials(label);
             if (!img) return;
 
             if (!trimmed) {
@@ -336,10 +348,7 @@
                     }
                 };
 
-                window.addEventListener('demoStateChanged', () => {
-                    loadProfile();
-                });
-
+                window.addEventListener('demoStateChanged', () => loadProfile());
                 window.addEventListener('languageChanged', refreshOnLangChange);
                 window.addEventListener('i18n:changed', refreshOnLangChange);
             };
@@ -362,20 +371,23 @@
             }
 
             try {
-                const res = await fetch(
-                    `${API_BASE_URL}/posts?author_id=${encodeURIComponent(user.id)}&status=published`,
+                let res = await fetch(
+                    `${POSTS_API_BASE}?author_id=${encodeURIComponent(user.id)}&status=published`,
                     { cache: 'no-store', signal: AbortSignal.timeout(3500) }
                 );
+                if (res.status === 404) {
+                    res = await fetch(`${POSTS_API_BASE}`, { cache: 'no-store', signal: AbortSignal.timeout(3500) });
+                }
                 if (!res.ok) return;
+
                 const json = await res.json().catch(() => null);
                 const list = extractPostsArray(json);
-                if (list.length > 0) {
-                    fetchedProfilePosts = list.filter(
-                        (p) =>
-                            String(p.author_id ?? p.user_id ?? user.id) === String(user.id) &&
-                            !p.deleted_at
-                    );
-                }
+                fetchedProfilePosts = list.filter(
+                    (p) =>
+                        String(p.author_id ?? p.user_id ?? '') === String(user.id) &&
+                        (!p.status || p.status === 'published') &&
+                        !p.deleted_at
+                );
             } catch (err) {
                 console.warn('Profile posts API fallback:', err);
             }
@@ -837,9 +849,10 @@
             }
 
             try {
-                const res = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(currentHandle)}`, {
+                const fetcher = window.AuthSession?.authFetch || fetch;
+                const res = await fetcher(`${API_BASE_URL}/users/${encodeURIComponent(currentHandle)}`, {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: buildAuthHeaders(true),
                     body: JSON.stringify({
                         display_name: newName,
                         handle: newHandle,
@@ -861,8 +874,11 @@
                         bio: updated.bio ?? newBio,
                         avatar_url: updated.avatar_url !== undefined ? updated.avatar_url : newAvatar
                     };
-                    localStorage.setItem('auth_user', JSON.stringify(updatedUser));
-                    localStorage.setItem('userHandle', updatedUser.handle);
+                    if (typeof Layout.saveSession === 'function') {
+                        Layout.saveSession(updatedUser);
+                    } else {
+                        localStorage.setItem('auth_user', JSON.stringify(updatedUser));
+                    }
 
                     closeEditProfileModal();
                     Layout.showToast(tr('profile.saved', {}, 'Profile updated successfully.'), 'success');
@@ -892,7 +908,6 @@
                 mockFound.avatar_url = newAvatar;
             }
 
-            localStorage.setItem('userHandle', newHandle);
             closeEditProfileModal();
             Layout.showToast(tr('profile.saved', {}, 'Profile updated successfully.'), 'success');
             loadProfile();

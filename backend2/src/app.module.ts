@@ -6,6 +6,7 @@ import { User } from './entities/user.entity';
 import { Language } from './entities/language.entity';
 import { UiTranslation } from './entities/ui-translation.entity';
 import { Post } from './entities/post.entity';
+import { RefreshToken } from './entities/refresh-token.entity';
 import { AuthModule } from './auth/auth.module';
 import { TranslationsModule } from './translations/translations.module';
 import { AdminModule } from './admin/admin.module';
@@ -18,6 +19,8 @@ import { ReportsModule } from './reports/reports.module';
 import { PublicationsModule } from './publications/publications.module';
 import { CategoriesModule } from './categories/categories.module';
 import { TagsModule } from './tags/tags.module';
+import { NotesModule } from './notes/notes.module';
+import { InteractionsModule } from './interactions/interactions.module';
 
 @Module({
   imports: [
@@ -32,7 +35,8 @@ import { TagsModule } from './tags/tags.module';
         username: config.get<string>('DB_USER', 'root'),
         password: config.get<string>('DB_PASSWORD', ''),
         database: config.get<string>('DB_NAME', 'blog_database'),
-        entities: [Role, User, Language, UiTranslation, Post],
+        entities: [Role, User, Language, UiTranslation, Post, RefreshToken],
+        autoLoadEntities: true,
         synchronize: false,
       }),
     }),
@@ -47,6 +51,8 @@ import { TagsModule } from './tags/tags.module';
     PublicationsModule,
     CategoriesModule,
     TagsModule,
+    NotesModule,
+    InteractionsModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

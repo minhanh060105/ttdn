@@ -4,9 +4,10 @@ import { Post } from '../entities/post.entity';
 import { PostsController } from './posts.controller';
 import { PostsService } from './posts.service';
 import { PublicationsModule } from '../publications/publications.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Post]), PublicationsModule],
+  imports: [TypeOrmModule.forFeature([Post]), PublicationsModule, AuthModule],
   controllers: [PostsController],
   providers: [PostsService],
   exports: [PostsService],

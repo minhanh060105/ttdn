@@ -3,14 +3,24 @@ import {
   ExecutionContext,
   Injectable,
   UnauthorizedException,
+  ForbiddenException,
+  SetMetadata,
+  createParamDecorator,
 } from '@nestjs/common';
-import * as crypto from 'crypto';
+import { JwtService } from '@nestjs/jwt';
+
+export const ROLES_KEY = 'roles';
+export const Roles = (...roles: string[]) => SetMetadata(ROLES_KEY, roles);
 
 export interface AuthUserPayload {
   sub: number;
   role: string;
   handle?: string;
   email?: string;
+  jti?: string;
+  typ?: 'access' | 'refresh';
+  iss?: string;
+  aud?: string;
   iat?: number;
   exp?: number;
 }
@@ -20,91 +30,49 @@ export interface AuthenticatedActor {
   role: string;
   handle?: string;
   email?: string;
+  jti?: string;
 }
 
-function base64UrlDecode(input: string): string {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padLen = (4 - (padded.length % 4)) % 4;
-  return Buffer.from(padded + '='.repeat(padLen), 'base64').toString('utf8');
-}
+export const CurrentUser = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): AuthenticatedActor | null => {
+    const req = ctx.switchToHttp().getRequest();
+    return req?.user ?? null;
+  },
+);
 
-function base64UrlEncode(buf: Buffer | string): string {
-  return Buffer.from(buf)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
+export const JWT_ISSUER = process.env.JWT_ISSUER || 'substack-api';
+export const JWT_AUDIENCE = process.env.JWT_AUDIENCE || 'substack-client';
+
+export function isProductionEnv(): boolean {
+  return String(process.env.NODE_ENV || '').toLowerCase() === 'production';
 }
 
 export function getJwtSecret(): string {
-  return process.env.JWT_SECRET || 'dev-only-change-jwt-secret-in-env';
-}
+  const secret = (process.env.JWT_SECRET || '').trim();
+  if (secret.length >= 32) return secret;
 
-export function signJwt(
-  payload: Omit<AuthUserPayload, 'iat' | 'exp'>,
-  secret = getJwtSecret(),
-  expiresInSec = 60 * 60 * 24 * 7,
-): string {
-  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const now = Math.floor(Date.now() / 1000);
-  const body = base64UrlEncode(
-    JSON.stringify({ ...payload, iat: now, exp: now + expiresInSec }),
-  );
-  const data = `${header}.${body}`;
-  const sig = crypto
-    .createHmac('sha256', secret)
-    .update(data)
-    .digest();
-  return `${data}.${base64UrlEncode(sig)}`;
-}
-
-export function verifyJwt(
-  token: string,
-  secret = getJwtSecret(),
-): AuthUserPayload | null {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 3) return null;
-  const [header, body, sig] = parts;
-  const data = `${header}.${body}`;
-  const expected = base64UrlEncode(
-    crypto.createHmac('sha256', secret).update(data).digest(),
-  );
-
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return null;
+  if (isProductionEnv()) {
+    throw new Error(
+      'JWT_SECRET bắt buộc phải có ít nhất 32 ký tự khi chạy NODE_ENV=production.',
+    );
   }
-
-  try {
-    const payload = JSON.parse(base64UrlDecode(body)) as AuthUserPayload;
-    const now = Math.floor(Date.now() / 1000);
-    if (!payload?.sub || (payload.exp && payload.exp < now)) {
-      return null;
-    }
-    return payload;
-  } catch {
-    return null;
-  }
+  return secret || 'dev-only-jwt-secret-change-before-production-32ch';
 }
 
-export function extractActorFromRequest(req: any): AuthenticatedActor | null {
-  const authHeader = String(req?.headers?.authorization || '');
+export function extractBearerToken(req: any): string | null {
+  const authHeader = String(req?.headers?.authorization || '').trim();
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (match) {
-    const payload = verifyJwt(match[1].trim(), getJwtSecret());
-    if (!payload) return null;
-    return {
-      id: Number(payload.sub),
-      role: String(payload.role || 'user').toLowerCase(),
-      handle: payload.handle,
-      email: payload.email,
-    };
-  }
+  return match ? match[1].trim() : null;
+}
 
+export function extractLegacyActorFromRequest(
+  req: any,
+): AuthenticatedActor | null {
   const allowLegacy =
-    String(process.env.ALLOW_LEGACY_USER_HEADER || 'true').toLowerCase() ===
-    'true';
+    !isProductionEnv() &&
+    String(process.env.ALLOW_LEGACY_USER_HEADER || 'false').toLowerCase() ===
+      'true';
+
   const legacyId = Number(req?.headers?.['x-user-id'] || 0);
   if (allowLegacy && Number.isSafeInteger(legacyId) && legacyId > 0) {
     return {
@@ -112,40 +80,105 @@ export function extractActorFromRequest(req: any): AuthenticatedActor | null {
       role: String(req?.headers?.['x-user-role'] || 'user').toLowerCase(),
     };
   }
-
   return null;
+}
+
+export function verifyAccessPayload(
+  jwtService: JwtService,
+  token: string,
+): AuthenticatedActor | null {
+  try {
+    const payload = jwtService.verify<AuthUserPayload>(token, {
+      secret: getJwtSecret(),
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    });
+    const subNum = Number(payload?.sub);
+    if (!Number.isSafeInteger(subNum) || subNum <= 0) return null;
+    if (payload?.typ && payload.typ !== 'access') return null;
+
+    return {
+      id: subNum,
+      role: String(payload.role || 'user').toLowerCase(),
+      handle: payload.handle,
+      email: payload.email,
+      jti: payload.jti,
+    };
+  } catch {
+    return null;
+  }
 }
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  private readonly secret = getJwtSecret();
+  constructor(private readonly jwtService: JwtService) {}
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
-    const authHeader = String(req.headers?.authorization || '');
-    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    const token = extractBearerToken(req);
 
-    if (match) {
-      const payload = verifyJwt(match[1].trim(), this.secret);
-      if (!payload) {
+    if (token) {
+      const actor = verifyAccessPayload(this.jwtService, token);
+      if (!actor) {
         throw new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn.');
       }
-      req.user = {
-        id: Number(payload.sub),
-        role: String(payload.role || 'user').toLowerCase(),
-        handle: payload.handle,
-        email: payload.email,
-      };
-      return true;
-    }
-
-    // Tạm thời cho phép fallback header khi đang migrate các trang cũ
-    const actor = extractActorFromRequest(req);
-    if (actor) {
       req.user = actor;
       return true;
     }
 
+    const legacyActor = extractLegacyActorFromRequest(req);
+    if (legacyActor) {
+      req.user = legacyActor;
+      return true;
+    }
+
     throw new UnauthorizedException('Thiếu Bearer token.');
+  }
+}
+
+@Injectable()
+export class OptionalJwtAuthGuard implements CanActivate {
+  constructor(private readonly jwtService: JwtService) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest();
+    const token = extractBearerToken(req);
+
+    if (!token) {
+      req.user = extractLegacyActorFromRequest(req);
+      return true;
+    }
+
+    const actor = verifyAccessPayload(this.jwtService, token);
+    // Token hết hạn/không hợp lệ ở guard tùy chọn -> bỏ qua, không chặn 401
+    req.user = actor || extractLegacyActorFromRequest(req) || null;
+    return true;
+  }
+}
+
+@Injectable()
+export class RolesGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const handler = context.getHandler();
+    const cls = context.getClass();
+    const requiredRoles: string[] =
+      Reflect.getMetadata(ROLES_KEY, handler) ||
+      Reflect.getMetadata(ROLES_KEY, cls) ||
+      [];
+
+    if (!requiredRoles.length) return true;
+
+    const req = context.switchToHttp().getRequest();
+    const role = String(req?.user?.role || '').toLowerCase();
+    if (!role) {
+      throw new UnauthorizedException('Chưa xác thực người dùng.');
+    }
+
+    const normalized = requiredRoles.map((r) => r.toLowerCase());
+    if (!normalized.includes(role)) {
+      throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này.');
+    }
+
+    return true;
   }
 }

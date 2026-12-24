@@ -1,12 +1,14 @@
 window.InteractionsApi = (() => {
   const ORIGIN = (
-    window.API_ORIGIN ||
-    (['localhost', '127.0.0.1'].includes(window.location.hostname)
-      ? 'http://localhost:3000'
-      : 'https://api.mikhangduong.id.vn')
+    window.resolveApiOrigin
+      ? window.resolveApiOrigin()
+      : (window.API_ORIGIN || (['localhost', '127.0.0.1'].includes(window.location.hostname)
+          ? 'http://localhost:3000'
+          : 'https://api.mikhangduong.id.vn'))
   ).replace(/\/+$/, '');
-  const POSTS_BASE = `${ORIGIN}/posts`;
-  const REPORTS_BASE = `${ORIGIN}/reports`;
+  const API_BASE = `${ORIGIN}/api`;
+  const POSTS_BASE = `${API_BASE}/posts`;
+  const REPORTS_BASE = `${API_BASE}/reports`;
 
   const READ_TTL_MS = 5000;
   const readCache = new Map();
@@ -15,13 +17,18 @@ window.InteractionsApi = (() => {
   function buildHeaders(includeJsonContentType = false) {
     const headers = {};
     if (includeJsonContentType) headers['Content-Type'] = 'application/json';
-    const token = localStorage.getItem('auth_token') || '';
+
+    const token = window.AuthSession?.getToken
+      ? window.AuthSession.getToken()
+      : (localStorage.getItem('auth_token') || localStorage.getItem('token') || '');
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const user =
       window.Layout && typeof window.Layout.getCurrentUser === 'function'
         ? window.Layout.getCurrentUser()
-        : JSON.parse(localStorage.getItem('auth_user') || 'null');
+        : (window.AuthSession?.getUser
+            ? window.AuthSession.getUser()
+            : JSON.parse(localStorage.getItem('current_user') || localStorage.getItem('auth_user') || 'null'));
 
     if (user?.id != null) headers['x-user-id'] = String(user.id);
     if (user?.role) headers['x-user-role'] = String(user.role).toLowerCase();
@@ -30,7 +37,11 @@ window.InteractionsApi = (() => {
 
   async function request(url, options = {}) {
     const hasBody = options.body !== undefined && options.body !== null;
-    const res = await fetch(url, {
+    const fetcher = window.AuthSession?.authFetch
+      ? (u, opts) => window.AuthSession.authFetch(u, opts)
+      : (u, opts) => fetch(u, { credentials: 'include', ...opts });
+
+    const res = await fetcher(url, {
       cache: 'no-store',
       ...options,
       headers: {

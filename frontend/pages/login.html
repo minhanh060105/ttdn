@@ -95,7 +95,7 @@
         Substack Clone © 2026. Mọi quyền được bảo lưu.
     </footer>
 
-    <script src="../assets/js/auth-session.js"></script>
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/validators.js"></script>
     <script src="../assets/js/layout.js"></script>
@@ -113,8 +113,9 @@
         document.addEventListener('DOMContentLoaded', () => {
             I18n.ready(() => {
                 if (Layout.getRedirectParam()) {
-                    document.getElementById('loginRedirectNotice').classList.remove('hidden');
-                    document.getElementById('loginRedirectNotice').classList.add('flex');
+                    const notice = document.getElementById('loginRedirectNotice');
+                    notice.classList.remove('hidden');
+                    notice.classList.add('flex');
                 }
 
                 Validators.attach('#loginForm', {
@@ -151,7 +152,6 @@
             const titleEl = document.getElementById('errorTitle');
             const descEl = document.getElementById('errorDesc');
 
-            alert.classList.remove('hidden');
             alert.className = level === 'danger'
                 ? 'p-4 rounded-xl border bg-red-950/60 border-red-500/50 text-red-200 text-xs space-y-1 block'
                 : 'p-4 rounded-xl border bg-amber-950/60 border-amber-500/50 text-amber-200 text-xs space-y-1 block';
@@ -182,6 +182,7 @@
                 const res = await fetch(`${API_BASE_URL}/auth/login`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
                     body: JSON.stringify({ email, password }),
                     signal: AbortSignal.timeout(5000),
                 });
@@ -202,7 +203,16 @@
                 }
 
                 setLoginLoading(false);
-                Layout.saveSession(data.user, data.token);
+                if (window.AuthSession?.setSession) {
+                    window.AuthSession.setSession({
+                        token: data.token,
+                        refreshToken: data.refreshToken,
+                        user: data.user,
+                    });
+                } else if (window.Layout?.saveSession) {
+                    Layout.saveSession(data.user, data.token, data.refreshToken);
+                }
+
                 Layout.showToast(I18n.t('login.welcome_back', { name: data.user?.display_name || email }), 'success');
                 window.location.href = Layout.resolvePostLoginRedirect(data.user);
             } catch (err) {
@@ -213,3 +223,4 @@
     </script>
 </body>
 </html>
+

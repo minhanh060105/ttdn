@@ -223,6 +223,7 @@
     <nav id="appBottomNav"></nav>
 
     <script src="../assets/js/i18n.js"></script>
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/posts-api.js"></script>
 
@@ -237,6 +238,46 @@
         ).replace(/\/+$/, '');
         const API_BASE_URL = `${API_ORIGIN}/api`;
 
+        const FALLBACK_LANGUAGES = [
+            { id: 1, code: 'vi', name_vi: 'Tiếng Việt', name_en: 'Vietnamese', is_active: true },
+            { id: 2, code: 'en', name_vi: 'Tiếng Anh', name_en: 'English', is_active: true }
+        ];
+
+        const CATEGORY_EN_MAP = {
+            'cong-nghe-ai': 'Technology & AI',
+            'cong-nghe-phan-mem': 'Technology & Software',
+            'lap-trinh-ky-thuat-phan-mem': 'Programming & Software Engineering',
+            'ha-tang-cloud-devops': 'Infrastructure, Cloud & DevOps',
+            'thiet-ke-san-pham-ux': 'Design, Product & UX',
+            'thiet-ke-ui-ux': 'UI/UX Design',
+            'kinh-te-tai-chinh-khoi-nghiep': 'Business, Finance & Startups',
+            'khoa-hoc-giao-duc': 'Science & Education',
+            'xa-hoi-phap-luat-chinh-sach': 'Society, Law & Policy',
+            'van-hoa-doi-song-goc-nhin': 'Culture, Lifestyle & Perspectives',
+            'van-hoa-doi-song': 'Culture & Lifestyle',
+            'tri-tue-nhan-tao': 'Artificial Intelligence (AI)',
+            'tri-tue-nhan-tao-ai': 'Artificial Intelligence (AI)',
+            'kinh-doanh-startup': 'Business & Startup',
+            'tai-chinh-ca-nhan': 'Personal Finance'
+        };
+
+        const TAG_EN_MAP = {
+            'cong-nghe': 'Technology',
+            'ai': 'AI',
+            'ai-llm': 'AI & LLM',
+            'nodejs-nestjs': 'Node.js & NestJS',
+            'database-sql': 'Database & SQL',
+            'frontend-ui': 'Frontend & UI',
+            'cloud-devops': 'Cloud & DevOps',
+            'bao-mat': 'Security',
+            'kiem-duyet-noi-dung': 'Content Moderation',
+            'san-pham': 'Product',
+            'khoi-nghiep': 'Startups',
+            'kinh-te-vi-mo': 'Macroeconomics',
+            'an-sinh-xa-hoi': 'Society & Welfare',
+            'su-nghiep-hoc-tap': 'Career & Study'
+        };
+
         let editingPostId = null;
         let editingPostData = null;
         let selectedTagIds = [];
@@ -244,6 +285,7 @@
         let currentPageTab = 'write';
         let loadedCategories = [];
         let loadedLanguages = [];
+        let loadedPublications = [];
 
         function tr(key, params, fallback) {
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
@@ -257,7 +299,46 @@
                 localStorage.getItem('lang') ||
                 localStorage.getItem('i18n_lang') ||
                 'vi';
-            return String(raw).toLowerCase().slice(0, 2);
+            return String(raw).toLowerCase().slice(0, 2) === 'en' ? 'en' : 'vi';
+        }
+
+        function normalizeSlug(v = '') {
+            return String(v)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        function getLocalizedCategoryName(cat, lang = getUiLangCode()) {
+            if (!cat) return '';
+            if (lang === 'en') {
+                if (cat.name_en) return String(cat.name_en);
+                const bySlug = CATEGORY_EN_MAP[normalizeSlug(cat.slug || '')];
+                if (bySlug) return bySlug;
+                const byName = CATEGORY_EN_MAP[normalizeSlug(cat.name || '')];
+                if (byName) return byName;
+            }
+            return String(cat.name_vi || cat.name || cat.slug || '');
+        }
+
+        function getLocalizedTagName(tag, lang = getUiLangCode()) {
+            if (!tag) return '';
+            if (lang === 'en') {
+                if (tag.name_en) return String(tag.name_en);
+                const slug = normalizeSlug(tag.slug || tag.name || '');
+                if (TAG_EN_MAP[slug]) return TAG_EN_MAP[slug];
+            }
+            return String(tag.name_vi || tag.name || tag.slug || '');
+        }
+
+        function getLocalizedLanguageLabel(langItem, lang = getUiLangCode()) {
+            const code = String(langItem.code || '').toLowerCase();
+            const label = lang === 'en'
+                ? (langItem.name_en || (code === 'en' ? 'English' : code === 'vi' ? 'Vietnamese' : langItem.name || code))
+                : (langItem.name_vi || langItem.name || (code === 'en' ? 'Tiếng Anh' : code === 'vi' ? 'Tiếng Việt' : code));
+            return `${label} (${code.toUpperCase()})`;
         }
 
         function refreshEditorHeaderAndStatus() {
@@ -282,6 +363,50 @@
             }
         }
 
+        function syncSelectLabelsWithLang() {
+            const lang = getUiLangCode();
+
+            const langSelect = document.getElementById('postLanguageSelect');
+            if (langSelect && loadedLanguages.length > 0) {
+                const prevVal = langSelect.value;
+                langSelect.innerHTML = loadedLanguages.map(l =>
+                    `<option value="${l.id}" data-code="${Layout.escapeHtml(String(l.code || '').toLowerCase())}">${Layout.escapeHtml(getLocalizedLanguageLabel(l, lang))}</option>`
+                ).join('');
+                if (prevVal && [...langSelect.options].some(o => o.value === String(prevVal))) {
+                    langSelect.value = String(prevVal);
+                } else if (!editingPostId) {
+                    const matched = loadedLanguages.find(l => String(l.code || '').toLowerCase() === lang);
+                    if (matched) langSelect.value = String(matched.id);
+                }
+            }
+
+            const catSelect = document.getElementById('postGroupSelect');
+            if (catSelect && loadedCategories.length > 0) {
+                const prevVal = catSelect.value;
+                catSelect.innerHTML = loadedCategories.map(c =>
+                    `<option value="${Layout.escapeHtml(String(c.slug || c.id))}" data-category-id="${Number(c.id)}">${Layout.escapeHtml(getLocalizedCategoryName(c, lang))}</option>`
+                ).join('');
+                if (prevVal && [...catSelect.options].some(o => o.value === String(prevVal))) {
+                    catSelect.value = String(prevVal);
+                }
+            }
+
+            const pubSelect = document.getElementById('postPublicationId');
+            if (pubSelect) {
+                const prevVal = pubSelect.value;
+                const noPubLabel = lang === 'en' ? 'None (Default)' : 'Không (Mặc định)';
+                const noPubOption = `<option value="">${Layout.escapeHtml(tr('editor.no_publication', {}, noPubLabel))}</option>`;
+                pubSelect.innerHTML =
+                    noPubOption +
+                    loadedPublications.map(p => `<option value="${p.id}">${Layout.escapeHtml(p.name)}${p.slug ? ` (/${Layout.escapeHtml(p.slug)})` : ''}</option>`).join('');
+                if (prevVal && [...pubSelect.options].some(o => o.value === String(prevVal))) {
+                    pubSelect.value = String(prevVal);
+                }
+            }
+
+            renderTagCheckboxes();
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             const init = async () => {
                 if (window.Layout && typeof window.Layout.syncSession === 'function') {
@@ -298,6 +423,7 @@
                     loadMyPublicationsForEditor()
                 ]);
                 await checkEditMode();
+                syncSelectLabelsWithLang();
                 updateWordStats();
                 renderLocalDrafts();
 
@@ -310,6 +436,7 @@
                         const matched = loadedLanguages.find(l => String(l.code || '').toLowerCase() === uiLang);
                         if (matched) document.getElementById('postLanguageSelect').value = String(matched.id);
                     }
+                    syncSelectLabelsWithLang();
                     refreshEditorHeaderAndStatus();
                     updateWordStats();
                     renderLocalDrafts();
@@ -341,28 +468,22 @@
                         cache: 'no-store',
                         signal: AbortSignal.timeout(3000)
                     });
+                    if (!res.ok) continue;
                     const json = await res.json().catch(() => null);
                     const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
-                    if (res.ok && rows.length > 0) {
+                    if (rows.length > 0) {
                         list = rows.filter(l => l.is_active !== false);
                         break;
                     }
                 } catch (_) {}
             }
 
-            loadedLanguages = list;
-            if (!list.length) {
-                select.innerHTML = '<option value="">Không có ngôn ngữ từ API</option>';
-                return;
-            }
-
-            select.innerHTML = list.map(l =>
-                `<option value="${l.id}" data-code="${Layout.escapeHtml(String(l.code || '').toLowerCase())}">${Layout.escapeHtml(l.name)} (${String(l.code || '').toUpperCase()})</option>`
-            ).join('');
+            loadedLanguages = list.length > 0 ? list : FALLBACK_LANGUAGES;
+            syncSelectLabelsWithLang();
 
             if (syncWithUi && !editingPostId) {
                 const uiLang = getUiLangCode();
-                const matched = list.find(l => String(l.code || '').toLowerCase() === uiLang);
+                const matched = loadedLanguages.find(l => String(l.code || '').toLowerCase() === uiLang);
                 if (matched) select.value = String(matched.id);
             }
         }
@@ -372,26 +493,24 @@
             if (!select) return;
 
             let list = [];
-            try {
-                const res = await fetch(`${API_BASE_URL}/categories`, {
-                    cache: 'no-store',
-                    signal: AbortSignal.timeout(3000)
-                });
-                const json = await res.json().catch(() => null);
-                if (res.ok && json?.success && Array.isArray(json.data)) {
-                    list = json.data;
-                }
-            } catch (_) {}
-
-            loadedCategories = list;
-            if (!list.length) {
-                select.innerHTML = '<option value="">Không có chuyên mục từ API</option>';
-                return;
+            for (const url of [`${API_BASE_URL}/categories`, `${API_ORIGIN}/categories`]) {
+                try {
+                    const res = await fetch(url, {
+                        cache: 'no-store',
+                        signal: AbortSignal.timeout(3000)
+                    });
+                    if (!res.ok) continue;
+                    const json = await res.json().catch(() => null);
+                    const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                    if (rows.length > 0) {
+                        list = rows.filter(c => c.is_active !== false && c.is_active !== 0);
+                        break;
+                    }
+                } catch (_) {}
             }
 
-            select.innerHTML = list.map(c =>
-                `<option value="${Layout.escapeHtml(String(c.slug || c.id))}" data-category-id="${Number(c.id)}">${Layout.escapeHtml(c.name)}</option>`
-            ).join('');
+            loadedCategories = list;
+            syncSelectLabelsWithLang();
         }
 
         async function loadTagsForEditor() {
@@ -407,9 +526,10 @@
                         cache: 'no-store',
                         signal: AbortSignal.timeout(3000)
                     });
+                    if (!res.ok) continue;
                     const json = await res.json().catch(() => null);
                     const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
-                    if (res.ok && rows.length > 0) {
+                    if (rows.length > 0) {
                         list = rows;
                         break;
                     }
@@ -419,6 +539,8 @@
             loadedTags = list.map(t => ({
                 id: Number(t.id),
                 name: String(t.name || t.slug || ''),
+                name_vi: t.name_vi || null,
+                name_en: t.name_en || null,
                 slug: String(t.slug || '')
             })).filter(t => Number.isInteger(t.id) && t.id > 0 && t.name);
 
@@ -431,9 +553,9 @@
             const wrapper = document.getElementById('pubSelectWrapper');
             if (!select) return;
 
-            const noPubOption = `<option value="">${Layout.escapeHtml(tr('editor.no_publication', {}, 'Không (Mặc định)'))}</option>`;
-            select.innerHTML = noPubOption;
+            loadedPublications = [];
             wrapper?.classList.remove('hidden');
+            syncSelectLabelsWithLang();
 
             if (!me) return;
 
@@ -447,13 +569,11 @@
                     cache: 'no-store',
                     signal: AbortSignal.timeout(3500)
                 });
+                if (!res.ok) return;
                 const json = await res.json().catch(() => null);
                 const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
-                const mine = list.filter(p => !p.owner_id || String(p.owner_id) === String(me.id));
-
-                select.innerHTML =
-                    noPubOption +
-                    mine.map(p => `<option value="${p.id}">${Layout.escapeHtml(p.name)}${p.slug ? ` (/${Layout.escapeHtml(p.slug)})` : ''}</option>`).join('');
+                loadedPublications = list.filter(p => !p.owner_id || String(p.owner_id) === String(me.id));
+                syncSelectLabelsWithLang();
             } catch (_) {}
         }
 
@@ -487,6 +607,7 @@
             const container = document.getElementById('fullArticlePreview');
             if (!container) return;
 
+            const lang = getUiLangCode();
             const title = (document.getElementById('postTitle')?.value || '').trim() || tr('editor.untitled_post', {}, 'Bài viết chưa có tiêu đề');
             const slug = (document.getElementById('postSlug')?.value || '').trim() || tr('editor.slug_placeholder', {}, 'duong-dan-bai-viet');
             const cover = (document.getElementById('postThumbnail')?.value || '').trim();
@@ -516,7 +637,7 @@
                 </div>
                 ${chosenTags.length ? `
                     <div class="flex flex-wrap gap-2 pt-3 border-t border-borderDark">
-                        ${chosenTags.map(t => `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-cardBg text-substackOrange border border-borderDark">#${Layout.escapeHtml(t.name)}</span>`).join('')}
+                        ${chosenTags.map(t => `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-cardBg text-substackOrange border border-borderDark">#${Layout.escapeHtml(getLocalizedTagName(t, lang))}</span>`).join('')}
                     </div>
                 ` : ''}
             `;
@@ -676,17 +797,19 @@
             if (!container) return;
 
             if (!loadedTags.length) {
-                container.innerHTML = '<span class="text-xs text-gray-500">Không có thẻ chủ đề nào trong cơ sở dữ liệu.</span>';
+                container.innerHTML = `<span class="text-xs text-gray-500">${Layout.escapeHtml(getUiLangCode() === 'en' ? 'No topic tags available.' : 'Không có thẻ chủ đề nào trong cơ sở dữ liệu.')}</span>`;
                 return;
             }
 
+            const lang = getUiLangCode();
             container.innerHTML = loadedTags.map(t => {
                 const tagId = Number(t.id);
                 const checked = selectedTagIds.includes(tagId) ? 'checked' : '';
+                const label = getLocalizedTagName(t, lang);
                 return `
                     <label class="flex items-center space-x-1.5 px-3 py-1.5 bg-cardBg border border-borderDark rounded-xl cursor-pointer hover:border-substackOrange transition">
                         <input type="checkbox" value="${tagId}" ${checked} onchange="handleTagToggle(${tagId}, this.checked)" class="rounded text-substackOrange bg-darkBg border-borderDark">
-                        <span class="text-gray-300"># ${Layout.escapeHtml(t.name)}</span>
+                        <span class="text-gray-300"># ${Layout.escapeHtml(label)}</span>
                     </label>
                 `;
             }).join('');
@@ -900,4 +1023,3 @@
     </script>
 </body>
 </html>
-

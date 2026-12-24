@@ -1,5 +1,20 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
+import {
+  CurrentUser,
+  JwtAuthGuard,
+  type AuthenticatedActor,
+} from './jwt-auth.guard';
 
 interface RegisterPayload {
   email: string;
@@ -23,6 +38,60 @@ interface CompleteProfilePayload {
   preferred_language?: string;
 }
 
+function parseCookies(req: any): Record<string, string> {
+  const header = String(req?.headers?.cookie || '');
+  const out: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function isHttpsRequest(req?: any): boolean {
+  if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') {
+    return true;
+  }
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase();
+  const cfVisitor = String(req?.headers?.['cf-visitor'] || '').toLowerCase();
+  return proto.includes('https') || cfVisitor.includes('"scheme":"https"');
+}
+
+function buildCookieParts(
+  value: string,
+  maxAgeSec: number,
+  secure: boolean,
+): string {
+  const domain = String(process.env.COOKIE_DOMAIN || '').trim();
+  const parts = [
+    `refresh_token=${value}`,
+    'HttpOnly',
+    'Path=/api/auth',
+    `Max-Age=${maxAgeSec}`,
+    secure ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (domain) parts.push(`Domain=${domain}`);
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function setRefreshCookie(res: any, refreshToken: string, req?: any) {
+  const secure = isHttpsRequest(req);
+  const maxAge = Number(process.env.REFRESH_COOKIE_MAX_AGE || 604800);
+  res.setHeader(
+    'Set-Cookie',
+    buildCookieParts(encodeURIComponent(refreshToken), maxAge, secure),
+  );
+}
+
+function clearRefreshCookie(res: any, req?: any) {
+  const secure = isHttpsRequest(req);
+  res.setHeader('Set-Cookie', buildCookieParts('', 0, secure));
+}
+
 @Controller('api/auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -34,8 +103,14 @@ export class AuthController {
 
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
-  verifyEmail(@Body() body: VerifyEmailPayload) {
-    return this.authService.verifyEmail(body);
+  async verifyEmail(
+    @Body() body: VerifyEmailPayload,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const data = await this.authService.verifyEmail(body);
+    if (data.refreshToken) setRefreshCookie(res, data.refreshToken, req);
+    return data;
   }
 
   @Post('resend-otp')
@@ -46,25 +121,73 @@ export class AuthController {
 
   @Post('onboarding')
   @HttpCode(HttpStatus.OK)
-  onboarding(@Body() body: CompleteProfilePayload) {
-    return this.authService.completeOnboarding(body);
+  async onboarding(
+    @Body() body: CompleteProfilePayload,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const data = await this.authService.completeOnboarding(body);
+    if (data.refreshToken) setRefreshCookie(res, data.refreshToken, req);
+    return data;
   }
 
   @Post('complete-profile')
   @HttpCode(HttpStatus.OK)
-  completeProfile(@Body() body: CompleteProfilePayload) {
-    return this.authService.completeOnboarding(body);
+  async completeProfile(
+    @Body() body: CompleteProfilePayload,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const data = await this.authService.completeOnboarding(body);
+    if (data.refreshToken) setRefreshCookie(res, data.refreshToken, req);
+    return data;
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  login(@Body() body: { email: string; password?: string }) {
-    return this.authService.login(body);
+  async login(
+    @Body() body: { email: string; password?: string },
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const data = await this.authService.login(body);
+    if (data.refreshToken) setRefreshCookie(res, data.refreshToken, req);
+    return data;
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Body() body: { refreshToken?: string },
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const cookies = parseCookies(req);
+    const token = body?.refreshToken || cookies.refresh_token;
+    const data = await this.authService.refreshSession(token);
+    if (data.refreshToken) setRefreshCookie(res, data.refreshToken, req);
+    return data;
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout() {
+  async logout(
+    @Body() body: { refreshToken?: string },
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const cookies = parseCookies(req);
+    await this.authService.revokeRefreshToken(
+      body?.refreshToken || cookies.refresh_token,
+    );
+    clearRefreshCookie(res, req);
     return { success: true, message: 'Đã đăng xuất.' };
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  async me(@CurrentUser() user: AuthenticatedActor) {
+    const profile = await this.authService.getCurrentUserProfile(user.id);
+    return { success: true, data: profile };
   }
 }

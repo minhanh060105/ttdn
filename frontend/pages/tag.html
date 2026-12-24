@@ -55,19 +55,38 @@
     <script src="../assets/js/pagination.js"></script>
     <script src="../assets/js/sanitize.js"></script>
     <script src="../assets/js/views-helper.js"></script>
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/layout.js"></script>
 
     <script>
         const FALLBACK_CATEGORIES = [
-            { id: 1, slug: 'cong-nghe-ai', name: 'Công nghệ & AI', is_active: true },
-            { id: 2, slug: 'lap-trinh-ky-thuat-phan-mem', name: 'Lập trình & Kỹ thuật phần mềm', is_active: true },
-            { id: 3, slug: 'ha-tang-cloud-devops', name: 'Hạ tầng, Cloud & DevOps', is_active: true },
-            { id: 4, slug: 'thiet-ke-san-pham-ux', name: 'Thiết kế, Sản phẩm & UX', is_active: true },
-            { id: 5, slug: 'kinh-te-tai-chinh-khoi-nghiep', name: 'Kinh tế, Tài chính & Khởi nghiệp', is_active: true },
-            { id: 6, slug: 'khoa-hoc-giao-duc', name: 'Khoa học & Giáo dục', is_active: true },
-            { id: 7, slug: 'xa-hoi-phap-luat-chinh-sach', name: 'Xã hội, Pháp luật & Chính sách', is_active: true },
-            { id: 8, slug: 'van-hoa-doi-song-goc-nhin', name: 'Văn hóa, Đời sống & Góc nhìn', is_active: true }
+            { id: 1, slug: 'cong-nghe-ai', name: 'Công nghệ & AI', name_en: 'Technology & AI', is_active: true },
+            { id: 2, slug: 'lap-trinh-ky-thuat-phan-mem', name: 'Lập trình & Kỹ thuật phần mềm', name_en: 'Programming & Software Engineering', is_active: true },
+            { id: 3, slug: 'ha-tang-cloud-devops', name: 'Hạ tầng, Cloud & DevOps', name_en: 'Infrastructure, Cloud & DevOps', is_active: true },
+            { id: 4, slug: 'thiet-ke-san-pham-ux', name: 'Thiết kế, Sản phẩm & UX', name_en: 'Design, Product & UX', is_active: true },
+            { id: 5, slug: 'kinh-te-tai-chinh-khoi-nghiep', name: 'Kinh tế, Tài chính & Khởi nghiệp', name_en: 'Business, Finance & Startups', is_active: true },
+            { id: 6, slug: 'khoa-hoc-giao-duc', name: 'Khoa học & Giáo dục', name_en: 'Science & Education', is_active: true },
+            { id: 7, slug: 'xa-hoi-phap-luat-chinh-sach', name: 'Xã hội, Pháp luật & Chính sách', name_en: 'Society, Law & Policy', is_active: true },
+            { id: 8, slug: 'van-hoa-doi-song-goc-nhin', name: 'Văn hóa, Đời sống & Góc nhìn', name_en: 'Culture, Lifestyle & Perspectives', is_active: true }
         ];
+
+        const CATEGORY_EN_MAP = {
+            'cong-nghe-ai': 'Technology & AI',
+            'cong-nghe-phan-mem': 'Technology & Software',
+            'lap-trinh-ky-thuat-phan-mem': 'Programming & Software Engineering',
+            'ha-tang-cloud-devops': 'Infrastructure, Cloud & DevOps',
+            'thiet-ke-san-pham-ux': 'Design, Product & UX',
+            'thiet-ke-ui-ux': 'UI/UX Design',
+            'kinh-te-tai-chinh-khoi-nghiep': 'Business, Finance & Startups',
+            'khoa-hoc-giao-duc': 'Science & Education',
+            'xa-hoi-phap-luat-chinh-sach': 'Society, Law & Policy',
+            'van-hoa-doi-song-goc-nhin': 'Culture, Lifestyle & Perspectives',
+            'van-hoa-doi-song': 'Culture & Lifestyle',
+            'tri-tue-nhan-tao': 'Artificial Intelligence (AI)',
+            'tri-tue-nhan-tao-ai': 'Artificial Intelligence (AI)',
+            'kinh-doanh-startup': 'Business & Startup',
+            'tai-chinh-ca-nhan': 'Personal Finance'
+        };
 
         const API_BASE = (
             window.resolveApiOrigin
@@ -85,6 +104,11 @@
             return window.I18n ? I18n.t(key, params, fallback) : (fallback || key);
         }
 
+        function getCurrentLangCode() {
+            const raw = (window.I18n ? I18n.getCurrentLang() : localStorage.getItem('lang') || 'vi');
+            return String(raw).trim().toLowerCase().slice(0, 2) === 'en' ? 'en' : 'vi';
+        }
+
         function normalizeSlug(v = '') {
             return String(v)
                 .normalize('NFD')
@@ -92,6 +116,32 @@
                 .toLowerCase()
                 .replace(/[^a-z0-9]+/g, '-')
                 .replace(/^-+|-+$/g, '');
+        }
+
+        function getLocalizedCategoryName(cat, lang = getCurrentLangCode()) {
+            if (!cat) return '';
+            if (lang === 'en') {
+                if (cat.name_en) return String(cat.name_en);
+                const bySlug = CATEGORY_EN_MAP[normalizeSlug(cat.slug || '')];
+                if (bySlug) return bySlug;
+                const byName = CATEGORY_EN_MAP[normalizeSlug(cat.name || '')];
+                if (byName) return byName;
+            }
+            return String(cat.name_vi || cat.name || cat.slug || '');
+        }
+
+        function matchesCurrentLang(post, lang) {
+            const target = String(lang || 'vi').trim().toLowerCase().slice(0, 2);
+            const expectedId = target === 'en' ? 2 : 1;
+            const rawCode = String(post?.original_language || post?.language_code || post?.lang || '')
+                .trim()
+                .toLowerCase()
+                .slice(0, 2);
+            const rawId = Number(post?.language_id);
+
+            if (rawCode) return rawCode === target;
+            if (Number.isFinite(rawId) && rawId > 0) return rawId === expectedId;
+            return false;
         }
 
         function findCategoryBySlugOrName(slugOrName) {
@@ -131,6 +181,19 @@
             });
         }
 
+        async function fetchFirstOkJson(urls) {
+            for (const url of urls) {
+                try {
+                    const res = await fetch(url, { cache: 'no-store' });
+                    if (res.ok) {
+                        const json = await res.json().catch(() => ({}));
+                        return Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []);
+                    }
+                } catch (_) {}
+            }
+            return null;
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             I18n.ready(async () => {
                 Layout.renderHeader('appHeader');
@@ -163,38 +226,35 @@
         });
 
         async function loadTagData() {
-            const lang = window.I18n ? I18n.getCurrentLang() : 'vi';
+            const lang = getCurrentLangCode();
             allCategories = [];
             allTags = [];
             allPosts = [];
 
-            try {
-                const [catRes, tagRes, postRes] = await Promise.allSettled([
-                    fetch(`${API_BASE}/api/categories`, { cache: 'no-store' }),
-                    fetch(`${API_BASE}/api/tags`, { cache: 'no-store' }),
-                    fetch(`${API_BASE}/posts?lang=${encodeURIComponent(lang)}`, { cache: 'no-store' })
-                ]);
+            const [cats, tags, posts] = await Promise.all([
+                fetchFirstOkJson([`${API_BASE}/api/categories`, `${API_BASE}/categories`]),
+                fetchFirstOkJson([`${API_BASE}/api/tags`, `${API_BASE}/tags`]),
+                fetchFirstOkJson([
+                    `${API_BASE}/posts/trending?lang=${encodeURIComponent(lang)}&strict_lang=1`,
+                    `${API_BASE}/posts?lang=${encodeURIComponent(lang)}&strict_lang=1`
+                ])
+            ]);
 
-                if (catRes.status === 'fulfilled' && catRes.value.ok) {
-                    const j = await catRes.value.json().catch(() => ({}));
-                    allCategories = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
-                }
-                if (tagRes.status === 'fulfilled' && tagRes.value.ok) {
-                    const j = await tagRes.value.json().catch(() => ({}));
-                    allTags = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
-                }
-                if (postRes.status === 'fulfilled' && postRes.value.ok) {
-                    const j = await postRes.value.json().catch(() => ({}));
-                    allPosts = Array.isArray(j.data) ? j.data : (Array.isArray(j) ? j : []);
-                }
-            } catch (_) {}
+            if (Array.isArray(cats)) allCategories = cats;
+            if (Array.isArray(tags)) allTags = tags;
+            if (Array.isArray(posts)) {
+                allPosts = posts.filter(p => matchesCurrentLang(p, lang));
+            }
 
             if (allCategories.length === 0) {
                 const mockCats = (window.MockData?.categories || []).filter(c => c.is_active !== false);
                 allCategories = mockCats.length > 0 ? mockCats : FALLBACK_CATEGORIES;
             }
-            if (allTags.length === 0) allTags = window.MockData?.tags || [];
-            if (allPosts.length === 0) allPosts = (window.MockData?.posts || []).filter(p => p.status === 'published' && !p.deleted_at);
+            if (allPosts.length === 0) {
+                allPosts = (window.MockData?.posts || []).filter(
+                    p => p.status === 'published' && !p.deleted_at && matchesCurrentLang(p, lang)
+                );
+            }
         }
 
         function categoryChipClass(slug) {
@@ -207,14 +267,15 @@
             const container = document.getElementById('tagCategoryChips');
             if (!container) return;
 
+            const lang = getCurrentLangCode();
             const activeCategories = allCategories.filter(c => c.is_active !== false && c.is_active !== 0);
             container.innerHTML = `
                 <button type="button" onclick="filterTagByCategory(null)" class="${categoryChipClass(null)}">
-                    ${Layout.escapeHtml(tr('common.all_categories', {}, 'Tất cả lĩnh vực'))}
+                    ${Layout.escapeHtml(tr('common.all_categories', {}, lang === 'en' ? 'All categories' : 'Tất cả lĩnh vực'))}
                 </button>
                 ${activeCategories.map(c => `
                     <button type="button" onclick="filterTagByCategory('${Layout.escapeHtml(c.slug)}')" class="${categoryChipClass(c.slug)}">
-                        ${Layout.escapeHtml(c.name)}
+                        ${Layout.escapeHtml(getLocalizedCategoryName(c, lang))}
                     </button>
                 `).join('')}
             `;
@@ -246,6 +307,7 @@
             const paginationBar = document.getElementById('tagPaginationBar');
             const urlParams = new URLSearchParams(window.location.search);
             const rawSlug = (urlParams.get('slug') || '').trim();
+            const lang = getCurrentLangCode();
 
             if (state === 'loading') {
                 if (paginationBar) paginationBar.innerHTML = '';
@@ -267,13 +329,14 @@
                 : null;
 
             let posts = [...allPosts];
-            let heading = tr('nav.trending_topics', {}, 'Xu hướng nổi bật');
-            let subtitle = tr('tag.trending_subtitle', {}, 'Bảng xếp hạng bài viết nổi bật theo lượt xem, lọc theo lĩnh vực.');
+            let heading = tr('nav.trending_topics', {}, lang === 'en' ? 'Trending Topics' : 'Xu hướng nổi bật');
+            let subtitle = tr('tag.trending_subtitle', {}, lang === 'en' ? 'Posts ranked by highest views across the platform.' : 'Bảng xếp hạng bài viết nổi bật theo lượt xem, lọc theo lĩnh vực.');
             let badgeHtml = '<i class="fa-solid fa-fire"></i>';
 
             if (matchedCategory) {
-                heading = matchedCategory.name;
-                subtitle = matchedCategory.description || tr('tag.category_subtitle', { name: matchedCategory.name }, `Bài viết nổi bật trong lĩnh vực ${matchedCategory.name}.`);
+                const catName = getLocalizedCategoryName(matchedCategory, lang);
+                heading = catName;
+                subtitle = matchedCategory.description || tr('tag.category_subtitle', { name: catName }, lang === 'en' ? `Top posts in ${catName}.` : `Bài viết nổi bật trong lĩnh vực ${catName}.`);
                 badgeHtml = '<i class="fa-solid fa-layer-group"></i>';
                 posts = posts.filter(p => postMatchesCategory(p, matchedCategory));
             } else if (legacyTag) {
@@ -294,7 +357,7 @@
 
             const hasExplicitMismatch = !matchedCategory && !legacyTag && rawSlug && rawSlug !== 'trending' && urlParams.has('slug');
             const fallbackBanner = hasExplicitMismatch
-                ? `<span class="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">${Layout.escapeHtml(tr('tag.mismatch_banner', { slug: rawSlug }, `Không tìm thấy "${rawSlug}" — đang hiển thị Xu hướng`))}</span >`
+                ? `<span class="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">${Layout.escapeHtml(tr('tag.mismatch_banner', { slug: rawSlug }, `Không tìm thấy "${rawSlug}" — đang hiển thị Xu hướng`))}</span>`
                 : '';
 
             headerBox.innerHTML = `
@@ -374,7 +437,7 @@
 
                                 <div class="flex items-center justify-between text-xs text-gray-400 pt-1">
                                     <div>
-                                        ${category ? `<button type="button" onclick="filterTagByCategory('${Layout.escapeHtml(category.slug || normalizeSlug(category.name))}')" class="text-[10px] text-substackOrange bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full font-semibold hover:bg-substackOrange/25 transition"><i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(category.name)}</button>` : ''}
+                                        ${category ? `<button type="button" onclick="filterTagByCategory('${Layout.escapeHtml(category.slug || normalizeSlug(category.name))}')" class="text-[10px] text-substackOrange bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full font-semibold hover:bg-substackOrange/25 transition"><i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(getLocalizedCategoryName(category, lang))}</button>` : ''}
                                     </div>
                                     <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="text-substackOrange hover:underline font-medium">${Layout.escapeHtml(tr('tag.read', {}, 'Read post'))} <i class="fa-solid fa-arrow-right text-[10px] ml-1"></i></a>
                                 </div>

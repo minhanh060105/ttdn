@@ -73,7 +73,7 @@
 
     <nav id="appBottomNav"></nav>
 
-    <script src="../assets/js/auth-session.js"></script>
+    <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/posts-api.js"></script>
@@ -114,14 +114,40 @@
             });
         });
 
-        function buildAuthHeaders() {
+        function buildAuthHeaders(includeJson = true) {
             if (window.AuthSession && typeof window.AuthSession.buildHeaders === 'function') {
-                return window.AuthSession.buildHeaders(true);
+                return window.AuthSession.buildHeaders(includeJson);
             }
-            const headers = { 'Content-Type': 'application/json' };
+            const headers = {};
+            if (includeJson) headers['Content-Type'] = 'application/json';
             const token = (localStorage.getItem('auth_token') || '').trim();
             if (token) headers.Authorization = `Bearer ${token}`;
             return headers;
+        }
+
+        async function authFetchJson(url, options = {}) {
+            const fetcher = window.AuthSession?.authFetch || fetch;
+            const res = await fetcher(url, {
+                cache: 'no-store',
+                ...options,
+                headers: {
+                    ...buildAuthHeaders(Boolean(options.body)),
+                    ...(options.headers || {})
+                }
+            });
+
+            if (res.status === 401) {
+                if (window.AuthSession?.clearSession) window.AuthSession.clearSession();
+                else if (window.Layout?.clearSession) window.Layout.clearSession();
+                window.location.replace('login.html?redirect=my-posts.html');
+                return { __unauthorized: true, data: [] };
+            }
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.success === false) {
+                throw new Error(data.message || `HTTP ${res.status}`);
+            }
+            return data;
         }
 
         function getPostDetailUrl(post) {
@@ -132,12 +158,10 @@
         async function loadMyPublications() {
             const me = window.Layout && Layout.getCurrentUser ? Layout.getCurrentUser() : null;
             try {
-                const res = await fetch(`${API_BASE_URL}/publications`, {
-                    cache: 'no-store',
-                    headers: buildAuthHeaders(),
+                const json = await authFetchJson(`${API_BASE_URL}/publications`, {
                     signal: AbortSignal.timeout(3500)
                 });
-                const json = await res.json().catch(() => null);
+                if (json?.__unauthorized) return;
                 const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
                 allPublicationsList = list;
 
@@ -168,15 +192,11 @@
                 if (loadedFromApi && window.PostsApi && typeof window.PostsApi.updatePost === 'function') {
                     await window.PostsApi.updatePost(postId, { publication_id: pubId });
                 } else if (loadedFromApi) {
-                    const res = await fetch(`${POSTS_API_BASE}/${encodeURIComponent(postId)}`, {
+                    const data = await authFetchJson(`${POSTS_API_BASE}/${encodeURIComponent(postId)}`, {
                         method: 'PATCH',
-                        headers: buildAuthHeaders(),
                         body: JSON.stringify({ publication_id: pubId })
                     });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok || data.success === false) {
-                        throw new Error(data.message || `HTTP ${res.status}`);
-                    }
+                    if (data?.__unauthorized) return;
                 }
 
                 myPostsList = myPostsList.map(p =>
@@ -213,25 +233,10 @@
             renderPostCards();
 
             try {
-                const result = window.PostsApi && typeof window.PostsApi.getMine === 'function'
-                    ? await window.PostsApi.getMine()
-                    : await (async () => {
-                        const res = await fetch(`${API_BASE_URL}/posts/mine`, {
-                            cache: 'no-store',
-                            headers: buildAuthHeaders(),
-                            signal: AbortSignal.timeout(4000)
-                        });
-                        if (res.status === 401) {
-                            Layout.clearSession();
-                            window.location.replace('login.html?redirect=my-posts.html');
-                            return { data: [] };
-                        }
-                        const data = await res.json().catch(() => ({}));
-                        if (!res.ok || data.success === false) {
-                            throw new Error(data.message || `HTTP ${res.status}`);
-                        }
-                        return data;
-                    })();
+                const result = await authFetchJson(`${POSTS_API_BASE}/mine`, {
+                    signal: AbortSignal.timeout(4000)
+                });
+                if (result?.__unauthorized) return;
 
                 if (Array.isArray(result?.data)) {
                     myPostsList = result.data;
@@ -419,14 +424,10 @@
                             if (window.PostsApi && typeof window.PostsApi.deletePost === 'function') {
                                 await window.PostsApi.deletePost(postId);
                             } else {
-                                const res = await fetch(`${API_BASE_URL}/posts/${encodeURIComponent(postId)}`, {
-                                    method: 'DELETE',
-                                    headers: buildAuthHeaders()
+                                const data = await authFetchJson(`${POSTS_API_BASE}/${encodeURIComponent(postId)}`, {
+                                    method: 'DELETE'
                                 });
-                                const data = await res.json().catch(() => ({}));
-                                if (!res.ok || data.success === false) {
-                                    throw new Error(data.message || `HTTP ${res.status}`);
-                                }
+                                if (data?.__unauthorized) return;
                             }
                         }
                         myPostsList = myPostsList.filter(p => String(p.id) !== String(postId));
@@ -441,4 +442,3 @@
     </script>
 </body>
 </html>
-
