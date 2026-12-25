@@ -1,0 +1,11 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">TTDN <span>Stories</span></a>
+  <nav aria-label="Main navigation">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
+    <a routerLink="/search" routerLinkActive="active">Search</a>
+    <a routerLink="/publications" routerLinkActive="active">Publications</a>
+    @if (auth.user(); as user) { <a [routerLink]="['/profile', user.handle || user.id]">{{ user.display_name || user.handle || 'Profile' }}</a><button type="button" class="nav-button" (click)="logout()">Sign out</button> } @else { <a routerLink="/login" routerLinkActive="active">Sign in</a> }
+  </nav>
+</header>
+<main class="page"><router-outlet /></main>
+<footer class="footer">TTDN · Stories worth your time</footer>

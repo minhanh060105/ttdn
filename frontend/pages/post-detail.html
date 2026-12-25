@@ -261,7 +261,6 @@
 
     <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/i18n.js"></script>
-    <script src="../assets/js/views-helper.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/interactions-api.js"></script>
     <script src="../assets/js/follows-api.js"></script>
@@ -695,9 +694,6 @@
                 syncBookmarkFromServer()
             ]);
 
-            if (window.ViewsHelper) {
-                window.ViewsHelper.trackPostViewOnce({ apiBase: API_ORIGIN, post });
-            }
         }
 
         async function syncDetailFollow(authorId) {

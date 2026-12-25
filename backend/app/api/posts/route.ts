@@ -10,11 +10,11 @@ function serializePost(post: any) {
     author_id: post.author_id?.toString(),
     publication_id: post.publication_id?.toString(),
     reviewed_by: post.reviewed_by ? post.reviewed_by.toString() : null,
-    author: post.users ? {
-      id: post.users.id?.toString(),
-      display_name: post.users.display_name,
-      handle: post.users.handle,
-      avatar_url: post.users.avatar_url
+    author: post.users_posts_author_idTousers ? {
+      id: post.users_posts_author_idTousers.id?.toString(),
+      display_name: post.users_posts_author_idTousers.display_name,
+      handle: post.users_posts_author_idTousers.handle,
+      avatar_url: post.users_posts_author_idTousers.avatar_url
     } : null,
     comments_count: post.comments ? post.comments.length : 0,
     reactions_count: post.reactions ? post.reactions.length : 0,
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
     let posts = await prisma.posts.findMany({
       where,
       include: {
-        users: {
+        users_posts_author_idTousers: {
           select: {
             id: true,
             display_name: true,
@@ -83,8 +83,7 @@ export async function GET(request: Request) {
             }
           },
           orderBy: { created_at: 'desc' }
-        },
-        reactions: true
+        }
       },
       orderBy: { created_at: 'desc' }
     });
@@ -94,7 +93,18 @@ export async function GET(request: Request) {
       posts = posts.sort(() => Math.random() - 0.5);
     }
 
-    const data = posts.map(serializePost);
+    const postIds = posts.map((post) => post.id);
+    const reactions = postIds.length
+      ? await prisma.reactions.findMany({
+          where: { target_type: 'post', target_id: { in: postIds } },
+        })
+      : [];
+    const data = posts.map((post) =>
+      serializePost({
+        ...post,
+        reactions: reactions.filter((reaction) => reaction.target_id === post.id),
+      }),
+    );
 
     return NextResponse.json({
       success: true,

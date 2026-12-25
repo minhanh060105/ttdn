@@ -54,7 +54,6 @@
     <script src="../assets/js/i18n.js"></script>
     <script src="../assets/js/pagination.js"></script>
     <script src="../assets/js/sanitize.js"></script>
-    <script src="../assets/js/views-helper.js"></script>
     <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/layout.js"></script>
 
@@ -168,15 +167,8 @@
             );
         }
 
-        function getPostViews(post) {
-            if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
-            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
-        }
-
         function sortTrendingPosts(posts) {
             return [...posts].sort((a, b) => {
-                const viewDiff = getPostViews(b) - getPostViews(a);
-                if (viewDiff !== 0) return viewDiff;
                 return new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0);
             });
         }
@@ -330,7 +322,7 @@
 
             let posts = [...allPosts];
             let heading = tr('nav.trending_topics', {}, lang === 'en' ? 'Trending Topics' : 'Xu hướng nổi bật');
-            let subtitle = tr('tag.trending_subtitle', {}, lang === 'en' ? 'Posts ranked by highest views across the platform.' : 'Bảng xếp hạng bài viết nổi bật theo lượt xem, lọc theo lĩnh vực.');
+            let subtitle = tr('tag.trending_subtitle', {}, lang === 'en' ? 'Recently published posts across the platform.' : 'Bài viết mới xuất bản trên toàn hệ thống.');
             let badgeHtml = '<i class="fa-solid fa-fire"></i>';
 
             if (matchedCategory) {
@@ -408,7 +400,6 @@
                         const authorAvatar = post.author?.avatar_url || post.author_avatar || '';
                         const excerpt = Sanitize.text(post.content_html || post.content || '');
                         const category = post.category || allCategories.find(c => postMatchesCategory(post, c)) || null;
-                        const views = getPostViews(post);
                         const avatarHtml = Layout.renderAvatar({
                             src: authorAvatar,
                             name: authorName,
@@ -427,7 +418,6 @@
                                         <span class="text-xs text-gray-500">•</span>
                                         <span class="text-[11px] text-gray-400 flex-shrink-0">${Layout.formatDate(post.published_at || post.created_at)}</span>
                                     </div>
-                                    <span class="text-[11px] text-gray-400 flex-shrink-0 tabular-nums"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(views)}</span>
                                 </div>
 
                                 <a href="post-detail.html?slug=${encodeURIComponent(post.slug)}" class="block group">

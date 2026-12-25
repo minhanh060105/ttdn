@@ -16,8 +16,6 @@ interface Actor {
 
 @Injectable()
 export class PostsService {
-  private viewColumnCache: 'views_count' | 'view_count' | null = null;
-
   constructor(
     @InjectRepository(Post)
     private readonly postRepo: Repository<Post>,
@@ -66,56 +64,15 @@ export class PostsService {
     return null;
   }
 
-  private async resolveViewColumn(): Promise<'views_count' | 'view_count' | null> {
-    if (this.viewColumnCache) return this.viewColumnCache;
-
-    const cols: Array<{ Field?: string }> = await this.dataSource
-      .query('SHOW COLUMNS FROM `posts`')
-      .catch(() => []);
-    const names = new Set(cols.map((c) => String(c.Field || '').toLowerCase()));
-
-    if (names.has('views_count')) {
-      this.viewColumnCache = 'views_count';
-    } else if (names.has('view_count')) {
-      this.viewColumnCache = 'view_count';
-    }
-    return this.viewColumnCache;
-  }
-
-  async incrementView(id: number) {
-    if (!id || !Number.isFinite(id)) {
-      throw new BadRequestException('ID bài viết không hợp lệ.');
-    }
-
-    const post = await this.postRepo.findOne({ where: { id: String(id) } });
-    if (!post) {
-      throw new NotFoundException('Không tìm thấy bài viết.');
-    }
-
-    const col = await this.resolveViewColumn();
-    if (!col) {
-      throw new BadRequestException(
-        'Bảng posts chưa có cột views_count hoặc view_count.',
-      );
-    }
-
-    await this.dataSource.query(
-      `UPDATE \`posts\` SET \`${col}\` = COALESCE(\`${col}\`, 0) + 1 WHERE \`id\` = ?`,
-      [id],
-    );
-
-    const rows: Array<{ views_val?: number | string }> = await this.dataSource.query(
-      `SELECT \`id\`, \`${col}\` AS views_val FROM \`posts\` WHERE \`id\` = ? LIMIT 1`,
-      [id],
-    );
-    const viewsCount = Number(rows?.[0]?.views_val ?? 0) || 0;
-
-    return {
-      success: true,
-      id: String(id),
-      views_count: viewsCount,
-      view_count: viewsCount,
-    };
+  async findPublishedBySlug(slug: string) {
+    const post = await this.postRepo.findOne({
+      where: { slug: String(slug || '').trim(), status: 'published' },
+    });
+    if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
+    const withAuthors = await this.attachAuthors([post]);
+    const withTags = await this.attachTags(withAuthors);
+    const [enriched] = await this.attachStats(withTags);
+    return { success: true, data: enriched };
   }
 
   private diversifyByAuthor<T extends { author_id?: string | number }>(items: T[]): T[] {
@@ -215,8 +172,6 @@ export class PostsService {
   private async attachUserReactionsAndStatsShape<
     T extends {
       id?: string | number;
-      views_count?: number | string;
-      view_count?: number | string;
       reactions_count?: number | string;
       comments_count?: number | string;
     },
@@ -245,18 +200,15 @@ export class PostsService {
 
     return items.map((p) => {
       const idKey = String(p.id ?? '');
-      const viewsCount = Number(p.views_count ?? p.view_count ?? 0) || 0;
       const reactionsCount = Number(p.reactions_count ?? 0) || 0;
       const commentsCount = Number(p.comments_count ?? 0) || 0;
       const userReaction = userRxMap.get(idKey) || null;
 
       return {
         ...p,
-        views_count: viewsCount,
         reactions_count: reactionsCount,
         comments_count: commentsCount,
         stats: {
-          views_count: viewsCount,
           reactions_count: reactionsCount,
           comments_count: commentsCount,
           user_reaction: userReaction,
@@ -268,8 +220,6 @@ export class PostsService {
   private async attachStats<
     T extends {
       id?: string | number;
-      views_count?: number | string;
-      view_count?: number | string;
       reactions_count?: number | string;
       comments_count?: number | string;
     },
@@ -329,7 +279,6 @@ export class PostsService {
 
     return items.map((p) => {
       const idKey = String(p.id ?? '');
-      const viewsCount = Number(p.views_count ?? p.view_count ?? 0) || 0;
       const reactionsCount = rxMap.has(idKey)
         ? rxMap.get(idKey)!
         : Number(p.reactions_count ?? 0) || 0;
@@ -340,11 +289,9 @@ export class PostsService {
 
       return {
         ...p,
-        views_count: viewsCount,
         reactions_count: reactionsCount,
         comments_count: commentsCount,
         stats: {
-          views_count: viewsCount,
           reactions_count: reactionsCount,
           comments_count: commentsCount,
           user_reaction: userReaction,
@@ -475,7 +422,6 @@ export class PostsService {
     const qb = this.postRepo
       .createQueryBuilder('p')
       .where('p.status = :status', { status: 'published' })
-      .orderBy('p.views_count', 'DESC')
       .addOrderBy('p.published_at', 'DESC')
       .addOrderBy('p.id', 'DESC')
       .limit(limit);
@@ -595,7 +541,6 @@ export class PostsService {
         );
         const recencyScore = 50 / Math.pow(ageHours + 2, 0.8);
         const engagement =
-          Number(p.views_count || 0) * 0.4 +
           Number(p.reactions_count || 0) * 3 +
           Number(p.comments_count || 0) * 5;
         const followBonus = actorUserId && Number(p.is_following) === 1 ? 40 : 0;

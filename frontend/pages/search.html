@@ -210,10 +210,6 @@
             return false;
         }
 
-        function getPostViews(post) {
-            return Number(post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
-        }
-
         async function fetchFirstOkJson(urls) {
             for (const url of urls) {
                 try {
@@ -503,7 +499,6 @@
                         const excerpt = Sanitize.text(post.content_html || post.content || '');
                         const postCategory = post.category || allCategories.find(c => Number(c.id) === Number(post.category_id)) || null;
                         const postTags = Array.isArray(post.tags) ? post.tags : [];
-                        const views = getPostViews(post);
                         const avatarHtml = Layout.renderAvatar({
                             src: authorAvatar,
                             name: authorName,
@@ -531,7 +526,6 @@
                                         ${postTags.slice(0, 3).map(t => `<button type="button" onclick="toggleTagFilter('${Layout.escapeHtml(t.slug || normalizeSlug(t.name))}')" class="bg-cardBg hover:border-substackOrange border border-borderDark px-2 py-0.5 rounded-full text-[10px] text-gray-300 transition"># ${Layout.escapeHtml(getLocalizedTagName(t, lang))}</button>`).join('')}
                                         ${postCategory ? `<span class="bg-substackOrange/15 border border-substackOrange/40 px-2 py-0.5 rounded-full text-[10px] text-substackOrange font-semibold"><i class="fa-regular fa-folder-open mr-1"></i>${Layout.escapeHtml(getLocalizedCategoryName(postCategory, lang))}</span>` : ''}
                                     </div>
-                                    <span class="text-[11px] text-gray-500 flex-shrink-0 tabular-nums"><i class="fa-regular fa-eye mr-1"></i>${Layout.formatNumber(views)}</span>
                                 </div>
                             </div>
                         `;

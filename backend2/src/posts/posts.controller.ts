@@ -132,6 +132,11 @@ export class PostsController {
     return this.postsService.findForAdmin(status);
   }
 
+  @Get('slug/:slug')
+  findPublishedBySlug(@Param('slug') slug: string) {
+    return this.postsService.findPublishedBySlug(slug);
+  }
+
   @Post('reports')
   @UseGuards(JwtAuthGuard)
   createReport(
@@ -146,11 +151,6 @@ export class PostsController {
     },
   ) {
     return this.postsService.createReport(actor.id, body);
-  }
-
-  @Post(':id/view')
-  incrementView(@Param('id') id: string) {
-    return this.postsService.incrementView(Number(id));
   }
 
   @Post()

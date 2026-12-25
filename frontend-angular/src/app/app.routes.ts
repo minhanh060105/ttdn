@@ -1,0 +1,29 @@
+import { Routes } from '@angular/router';
+import { HomePage } from './pages/home.page';
+import { SearchPage } from './pages/search.page';
+import { LoginPage } from './pages/login.page';
+import { RegisterPage } from './pages/register.page';
+import { PostDetailPage } from './pages/post-detail.page';
+import { OnboardingPage } from './pages/onboarding.page';
+import { ProfilePage } from './pages/profile.page';
+import { PublicationsPage } from './pages/publications.page';
+import { NotesPage } from './pages/notes.page';
+import { EditorPage } from './pages/editor.page';
+import { AdminPage } from './pages/admin.page';
+import { authGuard, adminGuard } from './services/auth.guard';
+
+export const routes: Routes = [
+  { path: '', component: HomePage },
+  { path: 'search', component: SearchPage },
+  { path: 'post/:slug', component: PostDetailPage },
+  { path: 'login', component: LoginPage },
+  { path: 'register', component: RegisterPage },
+  { path: 'onboarding', component: OnboardingPage, canActivate: [authGuard] },
+  { path: 'profile/:handle', component: ProfilePage },
+  { path: 'editor', component: EditorPage, canActivate: [authGuard] },
+  { path: 'publications', component: PublicationsPage },
+  { path: 'notes', component: NotesPage, canActivate: [authGuard] },
+  { path: 'admin', component: AdminPage, canActivate: [adminGuard] },
+  { path: 'admin/:section', component: AdminPage, canActivate: [adminGuard] },
+  { path: '**', component: AdminPage, data: { section: 'not-found' } },
+];

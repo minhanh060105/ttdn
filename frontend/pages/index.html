@@ -194,7 +194,6 @@
 
     <script src="../assets/js/auth_session.js"></script>
     <script src="../assets/js/i18n.js"></script>
-    <script src="../assets/js/views-helper.js"></script>
     <script src="../assets/js/layout.js"></script>
     <script src="../assets/js/interactions-api.js"></script>
     <script src="../assets/js/follows-api.js"></script>
@@ -337,11 +336,6 @@
                 }
             } catch (_) {}
             return [];
-        }
-
-        function getPostViews(post) {
-            if (window.ViewsHelper) return window.ViewsHelper.getPostViews(post);
-            return Number(post?.stats?.views_count ?? post?.views_count ?? post?.view_count ?? post?.views ?? 0) || 0;
         }
 
         function getSeenPostIds() {
@@ -1535,20 +1529,19 @@
             const container = document.getElementById('popularPostsList');
             if (!container) return;
             const popular = [...allFeedPosts]
-                .sort((a, b) => getPostViews(b) - getPostViews(a) || Number(b.id) - Number(a.id))
+                .sort((a, b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0))
                 .slice(0, 4);
 
             if (popular.length === 0) {
                 container.innerHTML = `<p class="text-xs text-gray-500">${Layout.escapeHtml(tr('common.no_data', {}, 'Chưa có dữ liệu.'))}</p>`;
                 return;
             }
-            const viewsLabel = tr('feed.views', {}, 'lượt xem');
             container.innerHTML = popular.map((p, idx) => `
                 <div class="flex items-start space-x-3 cursor-pointer group" onclick="window.location.href='post-detail.html?slug=${encodeURIComponent(p.slug)}'">
                     <span class="text-base font-extrabold text-gray-600 group-hover:text-substackOrange transition">0${idx + 1}</span>
                     <div class="flex-1 min-w-0">
                         <h4 class="text-xs font-semibold text-white group-hover:text-substackOrange transition line-clamp-2 leading-snug">${Layout.escapeHtml(p.title || p.slug || '')}</h4>
-                        <span class="text-[10px] text-gray-500 mt-0.5 block tabular-nums">${Layout.formatNumber(getPostViews(p))} ${Layout.escapeHtml(viewsLabel)}</span>
+                        <span class="text-[10px] text-gray-500 mt-0.5 block">${Layout.escapeHtml(Layout.formatDate(p.published_at || p.created_at))}</span>
                     </div>
                 </div>
             `).join('');

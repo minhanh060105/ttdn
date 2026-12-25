@@ -3,13 +3,16 @@ import {
   Controller,
   Get,
   Headers,
+  ForbiddenException,
   HttpCode,
   HttpStatus,
   Param,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
+import { CurrentUser, JwtAuthGuard, type AuthenticatedActor } from '../auth/jwt-auth.guard';
 
 interface UpdateProfileDto {
   display_name?: string;
@@ -52,11 +55,20 @@ export class UsersController {
   }
 
   @Put(':identifier')
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   updateProfile(
     @Param('identifier') identifier: string,
+    @CurrentUser() actor: AuthenticatedActor,
     @Body() body: UpdateProfileDto,
   ) {
+    const cleanIdentifier = identifier.trim().toLowerCase();
+    const isOwner =
+      cleanIdentifier === String(actor.id) ||
+      cleanIdentifier === String(actor.handle || '').toLowerCase();
+    if (!isOwner) {
+      throw new ForbiddenException('Bạn chỉ có thể cập nhật hồ sơ của mình.');
+    }
     return this.usersService.updateProfile(identifier, body);
   }
 }

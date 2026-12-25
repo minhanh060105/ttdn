@@ -3,11 +3,15 @@ import { AppModule } from './app.module';
 import helmet from 'helmet';
 import * as express from 'express';
 import { getJwtSecret } from './auth/jwt-auth.guard';
+import { ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
   getJwtSecret();
 
   const app = await NestFactory.create(AppModule);
+  app.useGlobalPipes(
+    new ValidationPipe({ transform: true, whitelist: true }),
+  );
 
   app.use(helmet({ crossOriginResourcePolicy: false }));
   app.use(express.json({ limit: '2mb' }));

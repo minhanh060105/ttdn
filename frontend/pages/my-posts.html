@@ -404,7 +404,6 @@
                         <div class="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-borderDark">
                             <span>${Layout.escapeHtml(I18n.t('myPosts.slug_label'))}: <code class="text-gray-400">/${Layout.escapeHtml(post.slug || '')}</code></span>
                             ${post.status === 'published' ? `
-                                <span><i class="fa-regular fa-eye mr-1"></i>${Layout.escapeHtml(I18n.t('myPosts.views', { count: Layout.formatNumber(post.views_count || 0) }))}</span>
                             ` : ''}
                         </div>
                     </div>
