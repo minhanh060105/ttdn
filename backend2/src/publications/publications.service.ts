@@ -25,6 +25,7 @@ export class PublicationsService {
         pub.updated_at,
         COUNT(DISTINCT sub.id) AS subscribers_count,
         COUNT(DISTINCT p.id) AS posts_count,
+        GROUP_CONCAT(DISTINCT p.category_id) AS category_ids,
         CASE
           WHEN ? IS NULL THEN 0
           ELSE MAX(CASE WHEN sub.user_id = ? THEN 1 ELSE 0 END)
@@ -78,7 +79,7 @@ export class PublicationsService {
 
     const posts = await this.dataSource.query(
       `
-      SELECT id, title, slug, thumbnail_url, published_at, created_at
+      SELECT id, title, slug, thumbnail_url, category_id, published_at, created_at
       FROM posts
       WHERE publication_id = ? AND status = 'published'
       ORDER BY COALESCE(published_at, created_at) DESC, id DESC

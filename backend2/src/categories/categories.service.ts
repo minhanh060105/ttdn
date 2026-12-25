@@ -16,12 +16,10 @@ export class CategoriesService {
         c.id,
         c.name,
         c.slug,
-        c.description,
-        c.is_active,
         COUNT(p.id) AS post_count
       FROM categories c
       LEFT JOIN posts p ON p.category_id = c.id
-      GROUP BY c.id, c.name, c.slug, c.description, c.is_active
+      GROUP BY c.id, c.name, c.slug
       ORDER BY c.id ASC
     `);
     return { success: true, data: rows };
@@ -36,19 +34,13 @@ export class CategoriesService {
       throw new ConflictException('Slug danh mục đã tồn tại');
     }
 
-    const isActive = dto.is_active === undefined ? 1 : dto.is_active ? 1 : 0;
     const result = await this.dataSource.query(
-      `INSERT INTO categories (name, slug, description, is_active) VALUES (?, ?, ?, ?)`,
-      [
-        dto.name.trim(),
-        dto.slug.trim(),
-        (dto.description || '').trim() || null,
-        isActive,
-      ],
+      `INSERT INTO categories (name, slug) VALUES (?, ?)`,
+      [dto.name.trim(), dto.slug.trim()],
     );
 
     const [created] = await this.dataSource.query(
-      `SELECT id, name, slug, description, is_active, 0 AS post_count FROM categories WHERE id = ?`,
+      `SELECT id, name, slug, 0 AS post_count FROM categories WHERE id = ?`,
       [result.insertId],
     );
     return { success: true, data: created };
@@ -56,7 +48,7 @@ export class CategoriesService {
 
   async update(id: number, dto: UpdateCategoryDto) {
     const [current] = await this.dataSource.query(
-      `SELECT id, name, slug, description, is_active FROM categories WHERE id = ? LIMIT 1`,
+      `SELECT id, name, slug FROM categories WHERE id = ? LIMIT 1`,
       [id],
     );
     if (!current) {
@@ -75,16 +67,9 @@ export class CategoriesService {
     }
 
     const nextName = dto.name !== undefined ? dto.name.trim() : current.name;
-    const nextDesc =
-      dto.description !== undefined
-        ? dto.description.trim() || null
-        : current.description;
-    const nextActive =
-      dto.is_active !== undefined ? (dto.is_active ? 1 : 0) : current.is_active;
-
     await this.dataSource.query(
-      `UPDATE categories SET name = ?, slug = ?, description = ?, is_active = ? WHERE id = ?`,
-      [nextName, nextSlug, nextDesc, nextActive, id],
+      `UPDATE categories SET name = ?, slug = ? WHERE id = ?`,
+      [nextName, nextSlug, id],
     );
 
     const [updated] = await this.dataSource.query(
@@ -93,13 +78,11 @@ export class CategoriesService {
         c.id,
         c.name,
         c.slug,
-        c.description,
-        c.is_active,
         COUNT(p.id) AS post_count
       FROM categories c
       LEFT JOIN posts p ON p.category_id = c.id
       WHERE c.id = ?
-      GROUP BY c.id, c.name, c.slug, c.description, c.is_active
+      GROUP BY c.id, c.name, c.slug
       `,
       [id],
     );

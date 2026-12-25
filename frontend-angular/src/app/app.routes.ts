@@ -14,7 +14,8 @@ import { MyPostsPage } from './pages/my-posts.page';
 import { TagPage } from './pages/tag.page';
 import { ScreensPage } from './pages/screens.page';
 import { NotFoundPage } from './pages/not-found.page';
-import { authGuard, adminGuard } from './services/auth.guard';
+import { NotificationsPage } from './pages/notifications.page';
+import { authGuard, adminGuard, writerGuard } from './services/auth.guard';
 
 export const routes: Routes = [
   { path: '', component: HomePage },
@@ -26,10 +27,11 @@ export const routes: Routes = [
   { path: 'register', component: RegisterPage },
   { path: 'onboarding', component: OnboardingPage, canActivate: [authGuard] },
   { path: 'profile/:handle', component: ProfilePage },
-  { path: 'editor', component: EditorPage, canActivate: [authGuard] },
-  { path: 'my-posts', component: MyPostsPage, canActivate: [authGuard] },
+  { path: 'editor', component: EditorPage, canActivate: [writerGuard] },
+  { path: 'my-posts', component: MyPostsPage, canActivate: [writerGuard] },
   { path: 'publications', component: PublicationsPage },
   { path: 'notes', component: NotesPage, canActivate: [authGuard] },
+  { path: 'notifications', component: NotificationsPage, canActivate: [authGuard] },
   { path: 'admin', component: AdminPage, canActivate: [adminGuard] },
   { path: 'admin/:section', component: AdminPage, canActivate: [adminGuard] },
   { path: '**', component: NotFoundPage },

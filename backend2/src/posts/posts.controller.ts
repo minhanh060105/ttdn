@@ -143,22 +143,6 @@ export class PostsController {
     return this.postsService.findPublishedByAuthorId(userId);
   }
 
-  @Post('reports')
-  @UseGuards(JwtAuthGuard)
-  createReport(
-    @CurrentUser() actor: AuthenticatedActor,
-    @Body()
-    body: {
-      target_type: 'post' | 'comment' | 'note';
-      post_id?: number;
-      comment_id?: number;
-      note_id?: number;
-      reason: string;
-    },
-  ) {
-    return this.postsService.createReport(actor.id, body);
-  }
-
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('blogger', 'admin')
@@ -259,46 +243,4 @@ export class PostsController {
     );
   }
 
-  @Get(':id/reactions')
-  @UseGuards(OptionalJwtAuthGuard)
-  getReactions(
-    @Param('id') id: string,
-    @CurrentUser() actor?: AuthenticatedActor | null,
-  ) {
-    return this.postsService.getPostReactions(Number(id), actor?.id ?? null);
-  }
-
-  @Post(':id/reactions')
-  @UseGuards(JwtAuthGuard)
-  toggleReaction(
-    @Param('id') id: string,
-    @CurrentUser() actor: AuthenticatedActor,
-    @Body() body: { type?: string },
-  ) {
-    return this.postsService.togglePostReaction(
-      Number(id),
-      actor.id,
-      body?.type || 'like',
-    );
-  }
-
-  @Get(':id/comments')
-  getComments(@Param('id') id: string) {
-    return this.postsService.getPostComments(Number(id));
-  }
-
-  @Post(':id/comments')
-  @UseGuards(JwtAuthGuard)
-  createComment(
-    @Param('id') id: string,
-    @CurrentUser() actor: AuthenticatedActor,
-    @Body() body: { content: string; parent_id?: number | null },
-  ) {
-    return this.postsService.createComment(
-      Number(id),
-      actor.id,
-      body?.content,
-      body?.parent_id,
-    );
-  }
 }

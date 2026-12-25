@@ -1,4 +1,4 @@
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength, Matches } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength, Matches } from 'class-validator';
 
 export class CreateCategoryDto {
   @IsString()
@@ -12,14 +12,6 @@ export class CreateCategoryDto {
   @Matches(/^[a-z0-9-]+$/, { message: 'Slug chỉ gồm chữ thường, số và dấu gạch ngang' })
   slug: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(300)
-  description?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  is_active?: boolean;
 }
 
 export class UpdateCategoryDto {
@@ -34,12 +26,4 @@ export class UpdateCategoryDto {
   @Matches(/^[a-z0-9-]+$/, { message: 'Slug chỉ gồm chữ thường, số và dấu gạch ngang' })
   slug?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(300)
-  description?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  is_active?: boolean;
 }

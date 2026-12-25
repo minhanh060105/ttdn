@@ -11,3 +11,10 @@ export const adminGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   return auth.isAdmin() || inject(Router).createUrlTree(['/']);
 };
+
+export const writerGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
+  return auth.canWrite() || router.createUrlTree(['/']);
+};

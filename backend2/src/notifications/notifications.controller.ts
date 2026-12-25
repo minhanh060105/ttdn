@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Patch, UseGuards } from '@nestjs/common';
 import { CurrentUser, JwtAuthGuard, type AuthenticatedActor } from '../auth/jwt-auth.guard';
 import { NotificationsService } from './notifications.service';
 
@@ -15,6 +15,12 @@ export class NotificationsController {
   @Patch('read-all')
   @UseGuards(JwtAuthGuard)
   markAllRead(@CurrentUser() actor: AuthenticatedActor) {
-    return this.notificationsService.markAllRead(String(actor.id));
+    return this.notificationsService.markAllRead(Number(actor.id));
+  }
+
+  @Patch(':id/read')
+  @UseGuards(JwtAuthGuard)
+  markOneRead(@Param('id', ParseIntPipe) id: number, @CurrentUser() actor: AuthenticatedActor) {
+    return this.notificationsService.markOneRead(actor.id, id);
   }
 }

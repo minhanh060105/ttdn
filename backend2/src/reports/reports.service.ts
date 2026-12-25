@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export type ReportTargetType = 'post' | 'comment' | 'note';
 
@@ -19,7 +20,7 @@ export interface CreateReportPayload {
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(private readonly dataSource: DataSource, private readonly notifications: NotificationsService) {}
 
   private parseId(value?: number | string | null): number | null {
     if (value == null || value === '') return null;
@@ -346,7 +347,7 @@ export class ReportsService {
     if (!reportId) throw new BadRequestException('reportId không hợp lệ.');
 
     const existing: Array<any> = await this.dataSource.query(
-      'SELECT `id`, `target_type`, `target_id`, `reason` FROM `reports` WHERE `id` = ? LIMIT 1',
+      'SELECT `id`, `reporter_id`, `target_type`, `target_id`, `reason` FROM `reports` WHERE `id` = ? LIMIT 1',
       [reportId],
     );
     if (!existing.length) {
@@ -394,6 +395,29 @@ export class ReportsService {
       });
     } else if (action === 'ban_user') {
       bannedUser = await this.banUser(offenderId, noteOrReason);
+    }
+
+    if (status !== 'reviewed') {
+      await this.notifications.create({
+        userId: Number(existing[0].reporter_id),
+        actorId: handlerId,
+        type: 'report_handled',
+        message: `Your report was ${status}${handleNote ? `: ${handleNote}` : ''}`,
+        targetUrl: `reports/${reportId}`,
+      });
+    }
+    if (status === 'resolved' && action && offenderId) {
+      const slugRows = targetType === 'post'
+        ? await this.dataSource.query('SELECT slug, title FROM posts WHERE id = ? LIMIT 1', [Number(targetId)])
+        : [];
+      const target = slugRows?.[0];
+      await this.notifications.create({
+        userId: offenderId,
+        actorId: handlerId,
+        type: 'moderation_action',
+        message: `Moderation action for “${target?.title || target?.slug || `${targetType} #${targetId}`}”: ${action}${handleNote ? ` — ${handleNote}` : ''}`,
+        targetUrl: target?.slug ? `post/${encodeURIComponent(String(target.slug))}?reportId=${reportId}` : `reports/${reportId}`,
+      });
     }
 
     return {

@@ -13,6 +13,7 @@ export class ScreensPage {
     { path: '/my-posts', group: 'Writer', title: 'My posts', description: 'Review, edit and remove your posts.' },
     { path: '/editor', group: 'Writer', title: 'Post editor', description: 'Create or edit a post.' },
     { path: '/notes', group: 'Writer', title: 'Notes', description: 'Read and publish notes.' },
+    { path: '/notifications', group: 'Reader / writer', title: 'Notifications', description: 'Review persisted follows, reactions, comments and report updates.' },
     { path: '/admin/users', group: 'Admin', title: 'Users', description: 'View and moderate accounts.' },
     { path: '/admin/categories', group: 'Admin', title: 'Categories', description: 'Manage categories.' },
     { path: '/admin/languages', group: 'Admin', title: 'Languages', description: 'Manage available languages.' },

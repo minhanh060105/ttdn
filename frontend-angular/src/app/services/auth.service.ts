@@ -11,6 +11,7 @@ export class AuthService {
   readonly user = this.userState.asReadonly();
   readonly isAuthenticated = computed(() => this.userState() !== null);
   readonly isAdmin = computed(() => this.userState()?.role.toLowerCase() === 'admin');
+  readonly canWrite = computed(() => ['blogger', 'admin'].includes(this.userState()?.role.toLowerCase() ?? ''));
 
   login(email: string, password: string) {
     return this.api.login(email, password).pipe(tap((response) => {

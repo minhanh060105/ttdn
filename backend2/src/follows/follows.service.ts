@@ -5,10 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class FollowsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private parseUserId(raw?: string | number | null): number | null {
     if (raw == null || raw === '') return null;
@@ -57,6 +61,13 @@ export class FollowsService {
         [followerId, targetUserId],
       );
       following = true;
+      await this.notifications.create({
+        userId: targetUserId,
+        actorId: followerId,
+        type: 'follow',
+        message: 'started following you',
+        targetUrl: `profile/${followerId}`,
+      });
     }
 
     const stats = await this.getStats(targetUserId, followerId);
@@ -202,7 +213,7 @@ export class FollowsService {
         id: String(r.id),
         display_name: r.display_name,
         handle: r.handle,
-        avatar_url: r.avatar_url || 'https://i.pravatar.cc/150?img=12',
+        avatar_url: r.avatar_url || null,
         bio: r.bio || '',
         followed_at: r.followed_at,
         is_following: followingSet.has(Number(r.id)),
@@ -231,7 +242,7 @@ export class FollowsService {
         id: String(r.id),
         display_name: r.display_name,
         handle: r.handle,
-        avatar_url: r.avatar_url || 'https://i.pravatar.cc/150?img=12',
+        avatar_url: r.avatar_url || null,
         bio: r.bio || '',
         followed_at: r.followed_at,
         is_following: followingSet.has(Number(r.id)),

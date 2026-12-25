@@ -1,20 +1,13 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateNoteDto {
-  @IsOptional()
   @IsString()
-  @MaxLength(280)
+  @IsNotEmpty()
+  @MaxLength(5000)
   content?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   image_url?: string;
-
-  @IsOptional()
-  source_post?: {
-    id?: number | null;
-    title?: string;
-    slug?: string;
-    author_name?: string;
-  } | null;
 }

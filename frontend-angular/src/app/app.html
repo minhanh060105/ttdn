@@ -4,7 +4,7 @@
     <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
     <a routerLink="/search" routerLinkActive="active">Search</a>
     <a routerLink="/publications" routerLinkActive="active">Publications</a>
-    @if (auth.isAuthenticated()) { <a routerLink="/my-posts" routerLinkActive="active">My posts</a><a routerLink="/notes" routerLinkActive="active">Notes</a><a routerLink="/editor" routerLinkActive="active">Write</a> }
+    @if (auth.isAuthenticated()) { <a routerLink="/notes" routerLinkActive="active">Notes</a><a routerLink="/notifications" routerLinkActive="active">Notifications</a> }@if (auth.canWrite()) { <a routerLink="/my-posts" routerLinkActive="active">My posts</a><a routerLink="/editor" routerLinkActive="active">Write</a> }
     @if (auth.isAdmin()) { <a routerLink="/admin/users" routerLinkActive="active">Admin</a> }
     @if (auth.user(); as user) { <a [routerLink]="['/profile', user.handle || user.id]">{{ user.display_name || user.handle || 'Profile' }}</a><button type="button" class="nav-button" (click)="logout()">Sign out</button> } @else { <a routerLink="/login" routerLinkActive="active">Sign in</a> }
   </nav>

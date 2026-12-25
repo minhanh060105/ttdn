@@ -5,12 +5,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const ALLOWED_REACTION_TYPES = ['like', 'love', 'insightful'];
 
 @Injectable()
 export class InteractionsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(private readonly dataSource: DataSource, private readonly notifications: NotificationsService) {}
 
   private parsePositiveInt(raw: any): number | null {
     const n = Number(raw);
@@ -88,7 +89,7 @@ export class InteractionsService {
       throw new BadRequestException('Loại cảm xúc không hợp lệ.');
     }
 
-    await this.ensurePostExists(postId);
+    const post = await this.ensurePostExists(postId);
 
     const existing = await this.dataSource.query(
       `SELECT id, type FROM reactions
@@ -98,7 +99,9 @@ export class InteractionsService {
     );
 
     let action: 'added' | 'removed' | 'updated' = 'added';
+    let reactionId: number | string | undefined;
     if (existing?.length) {
+      reactionId = existing[0].id;
       if (existing[0].type === type) {
         await this.dataSource.query(`DELETE FROM reactions WHERE id = ?`, [
           existing[0].id,
@@ -112,12 +115,17 @@ export class InteractionsService {
         action = 'updated';
       }
     } else {
-      await this.dataSource.query(
+      const inserted = await this.dataSource.query(
         `INSERT INTO reactions (user_id, target_type, target_id, type, created_at)
          VALUES (?, 'post', ?, ?, NOW())`,
         [userIdRaw, postId, type],
       );
+      reactionId = inserted?.insertId;
       action = 'added';
+    }
+
+    if (action === 'added') {
+      await this.notifications.create({ userId: Number(post.author_id), actorId: Number(userIdRaw), type: 'reaction', message: 'reacted to your post', targetUrl: `post/${encodeURIComponent(post.slug || '')}?reactionId=${reactionId}` });
     }
 
     const summary = await this.getPostReactions(String(postId), userIdRaw);
@@ -157,7 +165,7 @@ export class InteractionsService {
           id: r.user_id,
           display_name: r.display_name,
           handle: r.handle,
-          avatar_url: r.avatar_url || 'https://i.pravatar.cc/150',
+          avatar_url: r.avatar_url || null,
         },
       })),
     };
@@ -183,7 +191,7 @@ export class InteractionsService {
       throw new BadRequestException('Bình luận tối đa 2000 ký tự.');
     }
 
-    await this.ensurePostExists(postId);
+    const post = await this.ensurePostExists(postId);
 
     const parentId =
       parentIdRaw != null && parentIdRaw !== ''
@@ -197,6 +205,7 @@ export class InteractionsService {
     );
 
     const insertId = result?.insertId;
+    await this.notifications.create({ userId: Number(post.author_id), actorId: Number(userIdRaw), type: 'comment', message: 'commented on your post', targetUrl: `post/${encodeURIComponent(post.slug || '')}?commentId=${insertId}` });
     const rows = await this.dataSource.query(
       `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at,
               u.display_name, u.handle, u.avatar_url
@@ -222,7 +231,7 @@ export class InteractionsService {
               id: r.user_id,
               display_name: r.display_name,
               handle: r.handle,
-              avatar_url: r.avatar_url || 'https://i.pravatar.cc/150',
+              avatar_url: r.avatar_url || null,
             },
           }
         : null,

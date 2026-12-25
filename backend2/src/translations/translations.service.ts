@@ -27,4 +27,13 @@ export class TranslationsService {
 
     return { code: lang.code, name: lang.name, translations };
   }
+
+  async listLanguages() {
+    const languages = await this.langRepo.find({
+      where: { is_active: true },
+      select: ['id', 'code', 'name', 'is_default', 'is_active'],
+      order: { id: 'ASC' },
+    });
+    return { success: true, data: languages };
+  }
 }
