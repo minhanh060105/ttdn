@@ -46,6 +46,7 @@ h2 { color:#fff; font-size:1.6rem; }
 .tag-picker { display:flex; flex-wrap:wrap; gap:.6rem 1rem; border:1px solid #333; border-radius:.7rem; padding:1rem; }
 .tag-picker legend { color:#aaa; }
 .tag-picker .check { display:flex; align-items:center; gap:.4rem; }
+.format-toolbar { display:flex; flex-wrap:wrap; gap:.45rem; }
 .editor-cover,.note-image { display:block; width:min(100%,48rem); max-height:24rem; object-fit:cover; border:1px solid #333; border-radius:.8rem; margin-top:.8rem; }
 .pub-heading { display:flex; align-items:center; gap:.8rem; min-width:0; }
 .pub-logo { width:3rem; height:3rem; border-radius:.7rem; object-fit:cover; background:#101010; }

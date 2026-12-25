@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   ForbiddenException,
   HttpCode,
   HttpStatus,
@@ -12,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { CurrentUser, JwtAuthGuard, type AuthenticatedActor } from '../auth/jwt-auth.guard';
+import { CurrentUser, JwtAuthGuard, OptionalJwtAuthGuard, type AuthenticatedActor } from '../auth/jwt-auth.guard';
 
 interface UpdateProfileDto {
   display_name?: string;
@@ -27,22 +26,19 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get('suggested-authors')
+  @UseGuards(OptionalJwtAuthGuard)
   async getSuggestedAuthors(
-    @Headers('x-user-id') userIdHeader?: string,
     @Query('interests') interests?: string,
     @Query('limit') limit?: string,
+    @CurrentUser() actor?: AuthenticatedActor | null,
   ) {
-    const userId =
-      userIdHeader && /^\d+$/.test(userIdHeader.trim())
-        ? Number(userIdHeader.trim())
-        : null;
     const interestIds = (interests || '')
       .split(',')
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isFinite(n) && n > 0);
 
     const data = await this.usersService.getSuggestedAuthors(
-      userId,
+      actor?.id ?? null,
       interestIds,
       limit ? Number(limit) : 5,
     );

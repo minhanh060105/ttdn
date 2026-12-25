@@ -18,6 +18,8 @@ interface FeedCategory { id: number; name: string; slug?: string; }
   <div class="story-list">@for (post of posts; track post.id) { <article class="story-card"><p class="meta"><a [routerLink]="['/profile', post.author?.handle]">{{ post.author?.display_name || 'TTDN writer' }}</a> · {{ (post.published_at || post.created_at) | date:'mediumDate' }}</p><h3><a [routerLink]="['/post', post.slug]">{{ post.title }}</a></h3><p class="excerpt">{{ excerpt(post.content_html || post.content) }}</p><div class="row-actions"><button class="button secondary" type="button" (click)="react(post,'like')">{{ post['user_reaction'] === 'like' ? 'Liked' : 'Like' }} · {{ post.reactions_count || 0 }}</button><button class="button secondary" type="button" (click)="toggleComments(post)">Comments ({{ post.comments_count || 0 }})</button><button class="button secondary" type="button" (click)="saveAsNote(post)">Save as note</button><button class="button secondary" type="button" (click)="report(post)">Report</button></div>
     @if (commentPostId === String(post.id)) { <section class="comments"><form class="comment-form" (ngSubmit)="comment(post)"><label class="sr-only" [for]="'comment-' + post.id">Write a comment</label><textarea [id]="'comment-' + post.id" [name]="'comment-' + post.id" rows="2" maxlength="2000" [value]="commentDrafts[String(post.id)] || ''" (input)="setDraft(post.id,$event)" placeholder="Join the conversation"></textarea><button class="button" [disabled]="sending">Post comment</button></form>@for (item of comments[String(post.id)] || []; track item.id) { <div class="comment"><p class="meta">{{ item.author?.display_name || item.author?.handle || 'Reader' }}</p><p>{{ item.content }}</p></div> }</section> }
   </article> }</div>
+  <section class="recommendations"><div class="section-heading"><div><p class="eyebrow">Community</p><h2>Writers to follow</h2></div></div><div class="screen-grid">@for (author of authors; track author.id) { <article class="story-card"><h3><a [routerLink]="['/profile',author.handle]">{{ author.display_name }}</a></h3><p class="meta">&#64;{{ author.handle }} · {{ author.posts_count || 0 }} stories · {{ author.followers_count || 0 }} followers</p><button class="button secondary" type="button" (click)="follow(author)">{{ author.is_following ? 'Following' : 'Follow' }}</button></article> }@empty { @if (!authorsLoading) { <p class="muted">No writer recommendations available.</p> } }</div></section>
+  @if (popular.length) { <section class="recommendations"><div class="section-heading"><div><p class="eyebrow">Popular</p><h2>Trending stories</h2></div></div><div class="story-list">@for (post of popular; track post.id) { <article class="story-card"><h3><a [routerLink]="['/post',post.slug]">{{ post.title }}</a></h3><p class="meta">{{ post.reactions_count || 0 }} reactions · {{ post.comments_count || 0 }} comments</p></article> }</div></section> }
   @if (message) { <p class="notice" role="status">{{ message }}</p> }
 ` })
 export class HomePage implements OnInit {
@@ -26,14 +28,18 @@ export class HomePage implements OnInit {
   readonly auth = inject(AuthService);
   posts: PostSummary[] = [];
   categories: FeedCategory[] = [];
+  authors: Array<{ id: string | number; display_name: string; handle: string; posts_count?: number; followers_count?: number; is_following?: boolean }> = [];
+  popular: PostSummary[] = [];
   comments: Record<string, PostComment[]> = {};
   commentDrafts: Record<string, string> = {};
   mode: 'for_you' | 'following' = 'for_you';
   categoryId: number | null = null;
   commentPostId: string | null = null;
-  loading = true; sending = false; error = ''; message = '';
+  loading = true; authorsLoading = true; sending = false; error = ''; message = '';
   ngOnInit(): void {
     this.api.categories().subscribe({ next: (response) => { this.categories = (response.data ?? []) as unknown as FeedCategory[]; } });
+    this.api.suggestedAuthors().subscribe({ next: (response) => { this.authors = response.data ?? []; this.authorsLoading = false; }, error: () => { this.authorsLoading = false; } });
+    this.api.trending({ limit: '5' }).subscribe({ next: (response) => { this.popular = response.data ?? []; } });
     this.load();
   }
   load(): void {
@@ -68,6 +74,7 @@ export class HomePage implements OnInit {
     const reason = window.prompt('Why are you reporting this story?'); if (!reason?.trim()) return;
     this.api.report({ target_type: 'post', target_id: Number(post.id), reason: reason.trim() }).subscribe({ next: () => { this.message = 'Report submitted.'; }, error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Could not submit this report.'; } });
   }
+  follow(author: { id: string | number; is_following?: boolean }): void { this.api.toggleFollow(author.id).subscribe({ next: (response) => { author.is_following = response.following ?? !author.is_following; this.message = author.is_following ? 'You are following this writer.' : 'You unfollowed this writer.'; }, error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Sign in to follow writers.'; } }); }
   excerpt(content?: string): string { return (content ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240); }
   String(value: string | number): string { return String(value); }
 }

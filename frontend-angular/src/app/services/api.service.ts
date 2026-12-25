@@ -157,6 +157,9 @@ export class ApiService {
   searchUsers(handle: string): Observable<unknown> {
     return this.http.get(`${this.api}/users/${encodeURIComponent(handle)}`);
   }
+  suggestedAuthors(limit = 6): Observable<ApiEnvelope<Array<{ id: string | number; display_name: string; handle: string; avatar_url?: string | null; posts_count?: number; followers_count?: number }>>> {
+    return this.http.get<ApiEnvelope<Array<{ id: string | number; display_name: string; handle: string; avatar_url?: string | null; posts_count?: number; followers_count?: number }>>>(`${this.api}/users/suggested-authors`, { params: new HttpParams().set('limit', limit) });
+  }
   authorPosts(id: string | number): Observable<ApiEnvelope<PostSummary[]>> {
     return this.http.get<ApiEnvelope<PostSummary[]>>(`${this.origin}/posts/author/${id}`);
   }
