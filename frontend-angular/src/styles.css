@@ -40,5 +40,21 @@ h2 { color:#fff; font-size:1.6rem; }
 .editor-form { display:grid; gap:1rem; }
 .editor-form label { display:grid; gap:.5rem; color:#ddd; }
 .editor-form input,.editor-form textarea { width:100%; border:1px solid #393939; border-radius:.7rem; padding:.8rem; background:#101010; color:#fff; font:inherit; resize:vertical; }
+.admin-form { display:grid; gap:.85rem; margin-bottom:1.25rem; }
+.admin-form label { display:grid; gap:.4rem; }
+.admin-form input:not([type=checkbox]),.admin-form textarea { width:100%; min-width:0; border:1px solid #393939; border-radius:.7rem; padding:.75rem; background:#101010; color:#fff; font:inherit; }
+.admin-form .check { display:flex; align-items:center; gap:.6rem; }
+.filter-tabs { display:flex; gap:.5rem; overflow-x:auto; padding-bottom:.5rem; margin-bottom:1rem; }
+.filter-tabs button { border:1px solid #393939; border-radius:.7rem; padding:.55rem .8rem; background:#181818; color:#aaa; text-transform:capitalize; white-space:nowrap; }
+.filter-tabs button.active { border-color:#ff6719; color:#fff; background:#ff67191c; }
+.reaction-bar { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin:1.5rem 0 2rem; }
+.reaction-bar > span { color:#999; margin-right:auto; }
+.comments { border-top:1px solid #333; padding-top:1.5rem; margin-top:2rem; }
+.comment-form { display:grid; justify-items:end; gap:.7rem; margin:1rem 0 1.5rem; }
+.comment-form textarea { width:100%; border:1px solid #393939; border-radius:.7rem; padding:.8rem; background:#101010; color:#fff; font:inherit; resize:vertical; }
+.comment { padding:1rem 0; border-top:1px solid #292929; overflow-wrap:anywhere; }
+.screen-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 15rem),1fr)); gap:1rem; }
+.screen-link { display:block; }
+.screen-link h2 { margin:.5rem 0; }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @media (max-width:560px) { .search-form { align-items:stretch; flex-direction:column; } .search-form .button { width:100%; } .hero { border-radius:1rem; } }

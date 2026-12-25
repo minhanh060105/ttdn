@@ -10,20 +10,27 @@ import { PublicationsPage } from './pages/publications.page';
 import { NotesPage } from './pages/notes.page';
 import { EditorPage } from './pages/editor.page';
 import { AdminPage } from './pages/admin.page';
+import { MyPostsPage } from './pages/my-posts.page';
+import { TagPage } from './pages/tag.page';
+import { ScreensPage } from './pages/screens.page';
+import { NotFoundPage } from './pages/not-found.page';
 import { authGuard, adminGuard } from './services/auth.guard';
 
 export const routes: Routes = [
   { path: '', component: HomePage },
   { path: 'search', component: SearchPage },
+  { path: 'tag', component: TagPage },
+  { path: 'screens', component: ScreensPage },
   { path: 'post/:slug', component: PostDetailPage },
   { path: 'login', component: LoginPage },
   { path: 'register', component: RegisterPage },
   { path: 'onboarding', component: OnboardingPage, canActivate: [authGuard] },
   { path: 'profile/:handle', component: ProfilePage },
   { path: 'editor', component: EditorPage, canActivate: [authGuard] },
+  { path: 'my-posts', component: MyPostsPage, canActivate: [authGuard] },
   { path: 'publications', component: PublicationsPage },
   { path: 'notes', component: NotesPage, canActivate: [authGuard] },
   { path: 'admin', component: AdminPage, canActivate: [adminGuard] },
   { path: 'admin/:section', component: AdminPage, canActivate: [adminGuard] },
-  { path: '**', component: AdminPage, data: { section: 'not-found' } },
+  { path: '**', component: NotFoundPage },
 ];

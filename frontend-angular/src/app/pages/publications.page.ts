@@ -1,15 +1,37 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { AuthService } from '../services/auth.service';
 import { ApiService } from '../services/api.service';
 
-@Component({ selector: 'app-publications-page', template: `
-  <p class="eyebrow">Channels</p><h1>Publications</h1>@if (message) { <p class="notice" role="status">{{ message }}</p> }@if (error) { <p class="notice error" role="alert">{{ error }}</p> }
-  <div class="story-list">@for (publication of items; track publication['id']) { <article class="story-card"><h2>{{ publication['name'] || 'Publication' }}</h2><p class="excerpt">{{ publication['description'] || 'A publication from the TTDN community.' }}</p><button class="button" type="button" (click)="subscribe(publication['id'])">Subscribe</button></article> }</div>
-  @if (!loading && items.length === 0 && !error) { <p class="muted">No publications available.</p> }
+@Component({ selector: 'app-publications-page', imports: [FormsModule], template: `
+  <p class="eyebrow">Channels</p><div class="section-heading"><h1>Publications</h1>@if (auth.isAuthenticated()) { <button class="button" type="button" (click)="newPublication()">Create publication</button> }</div>
+  @if (message) { <p class="notice" role="status">{{ message }}</p> } @if (error) { <p class="notice error" role="alert">{{ error }}</p> }
+  @if (showForm) { <form class="admin-form story-card" (ngSubmit)="save()"><h2>{{ editingId === null ? 'Create publication' : 'Edit publication' }}</h2><label>Name<input name="name" required maxlength="150" [(ngModel)]="name"></label><label>Slug<input name="slug" required maxlength="150" [(ngModel)]="slug"></label><label>Description<textarea name="description" rows="3" [(ngModel)]="description"></textarea></label><div class="row-actions"><button type="button" class="button secondary" (click)="cancel()">Cancel</button><button class="button" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button></div></form> }
+  @if (loading) { <p class="muted" role="status">Loading publications…</p> }<div class="story-list">@for (publication of items; track publication['id']) { <article class="story-card"><div class="record-head"><div><h2>{{ publication['name'] || 'Publication' }}</h2><p class="meta">/{{ publication['slug'] }} · {{ publication['subscribers_count'] || 0 }} subscribers · {{ publication['posts_count'] || 0 }} posts</p></div><div class="row-actions">@if (!isOwner(publication)) { <button class="button" type="button" (click)="toggleSubscription(publication)">{{ publication['is_subscribed'] ? 'Unsubscribe' : 'Subscribe' }}</button> } @else { <button class="button secondary" type="button" (click)="edit(publication)">Edit</button><button class="button danger" type="button" (click)="remove(publication)">Delete</button> }</div></div><p class="excerpt">{{ publication['description'] || 'A publication from the TTDN community.' }}</p></article> }</div>
+  @if (!loading && items.length === 0) { <p class="muted">No publications available.</p> }
 ` })
 export class PublicationsPage implements OnInit {
   private readonly api = inject(ApiService);
-  items: Record<string, unknown>[] = []; loading = true; error = ''; message = '';
+  readonly auth = inject(AuthService);
+  items: Record<string, unknown>[] = []; loading = true; saving = false; error = ''; message = '';
+  showForm = false; editingId: string | number | null = null; name = ''; slug = ''; description = '';
   ngOnInit(): void { this.load(); }
-  load(): void { this.loading = true; this.api.publications().subscribe({ next: (r) => { this.items = r.data ?? []; this.loading = false; }, error: () => { this.error = 'Could not load publications.'; this.loading = false; } }); }
-  subscribe(id: unknown): void { if (id == null) return; this.message = ''; this.api.subscribeToPublication(String(id)).subscribe({ next: () => { this.message = 'Subscription saved.'; }, error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Sign in to subscribe.'; } }); }
+  load(): void { this.loading = true; this.api.publications().subscribe({ next: (r) => { this.items = r.data ?? []; this.loading = false; }, error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Could not load publications.'; this.loading = false; } }); }
+  isOwner(item: Record<string, unknown>): boolean { return String(item['owner_id'] ?? '') === String(this.auth.user()?.id ?? ''); }
+  newPublication(): void { this.reset(); this.showForm = true; }
+  edit(item: Record<string, unknown>): void { this.editingId = item['id'] as string | number; this.name = String(item['name'] ?? ''); this.slug = String(item['slug'] ?? ''); this.description = String(item['description'] ?? ''); this.showForm = true; }
+  save(): void {
+    const body = { name: this.name.trim(), slug: this.slug.trim(), description: this.description.trim() };
+    this.saving = true; this.error = '';
+    const request = this.editingId === null ? this.api.createPublication(body) : this.api.updatePublication(this.editingId, body);
+    request.subscribe({ next: () => { this.saving = false; this.showForm = false; this.message = 'Publication saved.'; this.reset(); this.load(); }, error: (err: { error?: { message?: string } }) => { this.saving = false; this.error = err.error?.message || 'Could not save publication.'; } });
+  }
+  toggleSubscription(item: Record<string, unknown>): void {
+    const id = item['id'] as string | number | undefined; if (id == null) return;
+    const request = item['is_subscribed'] ? this.api.unsubscribeFromPublication(id) : this.api.subscribeToPublication(id);
+    request.subscribe({ next: () => this.load(), error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Sign in to manage subscriptions.'; } });
+  }
+  remove(item: Record<string, unknown>): void { const id = item['id'] as string | number | undefined; if (id == null || !window.confirm(`Delete publication “${String(item['name'])}”?`)) return; this.api.deletePublication(id).subscribe({ next: () => this.load(), error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Could not delete publication.'; } }); }
+  cancel(): void { this.showForm = false; this.reset(); }
+  private reset(): void { this.editingId = null; this.name = ''; this.slug = ''; this.description = ''; }
 }

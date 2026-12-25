@@ -19,7 +19,10 @@ export interface PostSummary {
   author?: { display_name?: string; handle?: string; avatar_url?: string | null } | null;
   reactions_count?: number;
   comments_count?: number;
+  status?: string;
 }
+
+export interface PostComment { id: string | number; content: string; created_at?: string; author?: { display_name?: string; handle?: string }; }
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -35,6 +38,13 @@ export class ApiService {
     for (const [key, value] of Object.entries(params)) query = query.set(key, value);
     return this.http.get<ApiEnvelope<PostSummary[]> | PostSummary[]>(`${this.origin}/posts`, { params: query });
   }
+  trending(params: Record<string, string> = {}): Observable<ApiEnvelope<PostSummary[]>> {
+    let query = new HttpParams();
+    for (const [key, value] of Object.entries(params)) query = query.set(key, value);
+    return this.http.get<ApiEnvelope<PostSummary[]>>(`${this.origin}/posts/trending`, { params: query });
+  }
+  tags(): Observable<unknown> { return this.http.get(`${this.origin}/tags`); }
+  categories(): Observable<ApiEnvelope<Record<string, unknown>[]>> { return this.http.get<ApiEnvelope<Record<string, unknown>[]>>(`${this.api}/categories`); }
 
   postBySlug(slug: string): Observable<ApiEnvelope<PostSummary>> {
     return this.http.get<ApiEnvelope<PostSummary>>(`${this.origin}/posts/slug/${encodeURIComponent(slug)}`);
@@ -62,6 +72,18 @@ export class ApiService {
   subscribeToPublication(id: string | number): Observable<Record<string, unknown>> {
     return this.http.post<Record<string, unknown>>(`${this.api}/publications/${id}/subscribe`, {});
   }
+  unsubscribeFromPublication(id: string | number): Observable<Record<string, unknown>> {
+    return this.http.delete<Record<string, unknown>>(`${this.api}/publications/${id}/subscribe`);
+  }
+  createPublication(body: { name: string; slug: string; description: string }): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.api}/publications`, body);
+  }
+  updatePublication(id: string | number, body: { name: string; slug: string; description: string }): Observable<Record<string, unknown>> {
+    return this.http.put<Record<string, unknown>>(`${this.api}/publications/${id}`, body);
+  }
+  deletePublication(id: string | number): Observable<unknown> {
+    return this.http.delete(`${this.api}/publications/${id}`);
+  }
   notes(authorId?: string): Observable<ApiEnvelope<Record<string, unknown>[]>> {
     let params = new HttpParams();
     if (authorId) params = params.set('authorId', authorId);
@@ -69,6 +91,9 @@ export class ApiService {
   }
   createNote(content: string): Observable<Record<string, unknown>> {
     return this.http.post<Record<string, unknown>>(`${this.api}/notes`, { content });
+  }
+  deleteNote(id: string | number): Observable<unknown> {
+    return this.http.delete(`${this.api}/notes/${id}`);
   }
   adminResource(section: string): Observable<unknown> {
     const path: Record<string, string> = { users: 'admin/users', categories: 'categories', languages: 'admin/languages', reports: 'reports/admin', posts: 'admin/posts' };
@@ -80,11 +105,58 @@ export class ApiService {
     if (section === 'reports') return this.http.patch(`${this.api}/reports/admin/${id}/handle`, body);
     return this.http.patch(`${this.api}/categories/${id}`, body);
   }
+  adminCreate(section: 'categories' | 'languages', body: Record<string, unknown>): Observable<unknown> {
+    const path = section === 'languages' ? 'admin/languages' : 'categories';
+    return this.http.post(`${this.api}/${path}`, body);
+  }
+  adminUpdate(section: 'categories' | 'languages', id: string | number, body: Record<string, unknown>): Observable<unknown> {
+    const path = section === 'languages' ? `admin/languages/${id}` : `categories/${id}`;
+    return this.http.patch(`${this.api}/${path}`, body);
+  }
+  adminDelete(section: 'categories' | 'languages', id: string | number): Observable<unknown> {
+    const path = section === 'languages' ? `admin/languages/${id}` : `categories/${id}`;
+    return this.http.delete(`${this.api}/${path}`);
+  }
   createPost(input: { title: string; content: string; status: 'draft' | 'pending' }): Observable<Record<string, unknown>> {
     return this.http.post<Record<string, unknown>>(`${this.origin}/posts`, input);
+  }
+  myPosts(status?: string): Observable<ApiEnvelope<PostSummary[]> | PostSummary[]> {
+    let params = new HttpParams();
+    if (status && status !== 'all') params = params.set('status', status);
+    return this.http.get<ApiEnvelope<PostSummary[]> | PostSummary[]>(`${this.origin}/posts/mine`, { params });
+  }
+  updatePost(id: string | number, input: { title: string; content: string; status: 'draft' | 'pending' }): Observable<Record<string, unknown>> {
+    return this.http.patch<Record<string, unknown>>(`${this.origin}/posts/${id}`, input);
+  }
+  deletePost(id: string | number): Observable<unknown> {
+    return this.http.delete(`${this.origin}/posts/${id}`);
+  }
+  comments(postId: string | number): Observable<ApiEnvelope<PostComment[]>> {
+    return this.http.get<ApiEnvelope<PostComment[]>>(`${this.api}/posts/${postId}/comments`);
+  }
+  createComment(postId: string | number, content: string): Observable<unknown> {
+    return this.http.post(`${this.api}/posts/${postId}/comments`, { content });
+  }
+  reactions(postId: string | number): Observable<{ data?: { total?: number; counts?: Record<string, number>; user_reaction?: string | null; my_reaction?: string | null } }> {
+    return this.http.get<{ data?: { total?: number; counts?: Record<string, number>; user_reaction?: string | null; my_reaction?: string | null } }>(`${this.api}/posts/${postId}/reactions`);
+  }
+  toggleReaction(postId: string | number, type: string): Observable<unknown> {
+    return this.http.post(`${this.api}/posts/${postId}/reactions`, { type });
   }
 
   searchUsers(handle: string): Observable<unknown> {
     return this.http.get(`${this.api}/users/${encodeURIComponent(handle)}`);
+  }
+  authorPosts(id: string | number): Observable<ApiEnvelope<PostSummary[]>> {
+    return this.http.get<ApiEnvelope<PostSummary[]>>(`${this.origin}/posts/author/${id}`);
+  }
+  updateProfile(identifier: string, profile: { display_name: string; handle: string; bio: string }): Observable<{ user?: Record<string, unknown> }> {
+    return this.http.put<{ user?: Record<string, unknown> }>(`${this.api}/users/${encodeURIComponent(identifier)}`, profile);
+  }
+  followStats(id: string | number): Observable<{ user_id?: string; followers_count?: number; following_count?: number; is_following?: boolean }> {
+    return this.http.get<{ user_id?: string; followers_count?: number; following_count?: number; is_following?: boolean }>(`${this.origin}/follows/${id}/stats`);
+  }
+  toggleFollow(id: string | number): Observable<{ following?: boolean; data?: { followers_count?: number; following_count?: number; is_following?: boolean } }> {
+    return this.http.post<{ following?: boolean; data?: { followers_count?: number; following_count?: number; is_following?: boolean } }>(`${this.origin}/follows/${id}/toggle`, {});
   }
 }

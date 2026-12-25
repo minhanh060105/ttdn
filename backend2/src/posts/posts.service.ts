@@ -75,6 +75,20 @@ export class PostsService {
     return { success: true, data: enriched };
   }
 
+  async findPublishedByAuthorId(authorId: string) {
+    if (!/^\d+$/.test(String(authorId))) {
+      throw new BadRequestException('ID tác giả không hợp lệ.');
+    }
+    const posts = await this.postRepo.find({
+      where: { author_id: String(authorId), status: 'published' },
+      order: { published_at: 'DESC', id: 'DESC' },
+    });
+    const withAuthors = await this.attachAuthors(posts);
+    const withTags = await this.attachTags(withAuthors);
+    const data = await this.attachStats(withTags);
+    return { success: true, data };
+  }
+
   private diversifyByAuthor<T extends { author_id?: string | number }>(items: T[]): T[] {
     const pool = [...items];
     const result: T[] = [];
@@ -628,6 +642,7 @@ export class PostsService {
     lang?: string,
     strictLang = false,
     actorUserId?: number | null,
+    tagSlug?: string,
   ) {
     const qb = this.postRepo
       .createQueryBuilder('p')
@@ -651,6 +666,12 @@ export class PostsService {
     if (q && q.trim()) {
       const kw = `%${q.trim().toLowerCase()}%`;
       qb.andWhere('(LOWER(p.title) LIKE :kw OR LOWER(p.content) LIKE :kw)', { kw });
+    }
+
+    if (tagSlug?.trim()) {
+      qb.innerJoin('post_tags', 'post_tag', 'post_tag.post_id = p.id')
+        .innerJoin('tags', 'tag', 'tag.id = post_tag.tag_id')
+        .andWhere('tag.slug = :tagSlug', { tagSlug: tagSlug.trim().toLowerCase() });
     }
 
     const items = await qb.getMany();

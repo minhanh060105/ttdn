@@ -91,6 +91,7 @@ export class PostsController {
     @Query('lang') lang?: string,
     @Query('strict_lang') strictLang?: string,
     @Query('categoryIds') categoryIdsRaw?: string,
+    @Query('tag') tag?: string,
     @CurrentUser() actor?: AuthenticatedActor | null,
   ) {
     const userId = actor?.id ?? null;
@@ -113,7 +114,7 @@ export class PostsController {
         categoryIds,
       );
     }
-    return this.postsService.findPublished(q, lang, isStrictLang, userId);
+    return this.postsService.findPublished(q, lang, isStrictLang, userId, tag);
   }
 
   @Get('mine')
@@ -135,6 +136,11 @@ export class PostsController {
   @Get('slug/:slug')
   findPublishedBySlug(@Param('slug') slug: string) {
     return this.postsService.findPublishedBySlug(slug);
+  }
+
+  @Get('author/:userId')
+  findPublishedByAuthor(@Param('userId') userId: string) {
+    return this.postsService.findPublishedByAuthorId(userId);
   }
 
   @Post('reports')

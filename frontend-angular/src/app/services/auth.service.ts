@@ -27,6 +27,10 @@ export class AuthService {
     this.userState.set(user as SessionUser);
   }
 
+  replaceAccessToken(token: string): void {
+    sessionStorage.setItem('ttdn_access_token', token);
+  }
+
   logout() {
     sessionStorage.removeItem('ttdn_access_token');
     sessionStorage.removeItem('ttdn_user');

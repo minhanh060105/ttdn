@@ -5,10 +5,10 @@ export class Language {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ type: 'varchar', length: 35, unique: true })
+  @Column({ type: 'varchar', length: 10, unique: true })
   code: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar', length: 50 })
   name: string;
 
   @Column({ type: 'boolean', default: false })

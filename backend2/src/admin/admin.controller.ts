@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth/jwt-auth.guard';
+import { CreateLanguageDto, UpdateLanguageDto } from './dto/language.dto';
 
 @Controller('api/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -42,5 +43,20 @@ export class AdminController {
   @Get('languages')
   getLanguages() {
     return this.adminService.listLanguages();
+  }
+
+  @Post('languages')
+  createLanguage(@Body() body: CreateLanguageDto) {
+    return this.adminService.createLanguage(body);
+  }
+
+  @Patch('languages/:id')
+  updateLanguage(@Param('id', ParseIntPipe) id: number, @Body() body: UpdateLanguageDto) {
+    return this.adminService.updateLanguage(id, body);
+  }
+
+  @Delete('languages/:id')
+  deleteLanguage(@Param('id', ParseIntPipe) id: number) {
+    return this.adminService.deleteLanguage(id);
   }
 }
